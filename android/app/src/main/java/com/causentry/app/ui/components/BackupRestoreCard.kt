@@ -1,5 +1,6 @@
 package com.causentry.app.ui.components
 
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -95,12 +96,22 @@ fun BackupRestoreCard(
         scope.launch {
             isExporting = true
             try {
-                // Offload JSON serialization & SAF stream write to Dispatchers.IO
+                // Offload live daemon refresh, JSON serialization & SAF stream write to Dispatchers.IO
                 withContext(Dispatchers.IO) {
-                    val json = backupManager.createBackupJson(status)
-                    context.contentResolver.openOutputStream(uri)?.use { stream ->
-                        stream.write(json.toByteArray(Charsets.UTF_8))
+                    val json = backupManager.exportLiveBackupJson().getOrThrow()
+                    val resolver = context.contentResolver
+                    val stream = try {
+                        resolver.openOutputStream(uri, "wt") ?: resolver.openOutputStream(uri)
+                    } catch (_: IllegalArgumentException) {
+                        resolver.openOutputStream(uri)
+                    } catch (_: UnsupportedOperationException) {
+                        resolver.openOutputStream(uri)
                     } ?: error("Unable to open output stream")
+
+                    stream.use { out ->
+                        out.write(json.toByteArray(Charsets.UTF_8))
+                        out.flush()
+                    }
                 }
                 val fileName = uri.lastPathSegment?.substringAfterLast('/') ?: "Download"
                 Toast.makeText(context, "Backup saved to: $fileName", Toast.LENGTH_LONG).show()
@@ -262,12 +273,17 @@ fun BackupRestoreCard(
                         val currentInfo = info
                         parsedBackup = null
                         scope.launch {
-                            val res = backupManager.applyBackup(currentInfo, replaceAllMode)
-                            res.onSuccess {
-                                onRefresh()
-                                Toast.makeText(context, "Configuration restored successfully!", Toast.LENGTH_SHORT).show()
-                            }.onFailure { err ->
-                                Toast.makeText(context, "Failed to apply backup: ${err.message}", Toast.LENGTH_LONG).show()
+                            isImporting = true
+                            try {
+                                val res = backupManager.applyBackup(currentInfo, replaceAllMode)
+                                res.onSuccess {
+                                    onRefresh()
+                                    Toast.makeText(context, "Configuration restored successfully!", Toast.LENGTH_SHORT).show()
+                                }.onFailure { err ->
+                                    Toast.makeText(context, "Failed to apply backup: ${err.message}", Toast.LENGTH_LONG).show()
+                                }
+                            } finally {
+                                isImporting = false
                             }
                         }
                     },
@@ -299,7 +315,7 @@ fun BackupRestoreCard(
             fontWeight = FontWeight.Bold
         )
         Text(
-            text = "Export or restore protected apps, per-app bypass switches, and cloaking templates as JSON (HMA-OSS compatible).",
+            text = "Export or restore protected apps, per-app bypass switches, and cloaking templates as JSON.",
             color = cs.onSurfaceVariant,
             fontSize = 11.5.sp
         )
@@ -313,12 +329,16 @@ fun BackupRestoreCard(
             Button(
                 onClick = {
                     val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-                    createDocumentLauncher.launch("causentry_backup_$timestamp.json")
+                    try {
+                        createDocumentLauncher.launch("causentry_backup_$timestamp.json")
+                    } catch (_: ActivityNotFoundException) {
+                        Toast.makeText(context, "No file picker available", Toast.LENGTH_SHORT).show()
+                    }
                 },
-                enabled = !isExporting,
+                enabled = !isExporting && !isImporting,
                 modifier = Modifier
                     .weight(1f)
-                    .height(48.dp),
+                    .height(44.dp),
                 shape = RoundedCornerShape(10.dp),
                 contentPadding = PaddingValues(horizontal = 8.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = cs.primary, contentColor = cs.onPrimary)
@@ -337,11 +357,17 @@ fun BackupRestoreCard(
             }
 
             OutlinedButton(
-                onClick = { filePickerLauncher.launch(arrayOf("application/json", "text/*", "*/*")) },
-                enabled = !isImporting,
+                onClick = {
+                    try {
+                        filePickerLauncher.launch(arrayOf("application/json", "text/*", "*/*"))
+                    } catch (_: ActivityNotFoundException) {
+                        Toast.makeText(context, "No file picker available", Toast.LENGTH_SHORT).show()
+                    }
+                },
+                enabled = !isImporting && !isExporting,
                 modifier = Modifier
                     .weight(1f)
-                    .height(48.dp),
+                    .height(44.dp),
                 shape = RoundedCornerShape(10.dp),
                 contentPadding = PaddingValues(horizontal = 8.dp),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.onSurface),

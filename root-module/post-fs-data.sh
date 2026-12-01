@@ -12,13 +12,16 @@ chmod 700 "$DIR" "$SYS_DIR" 2>/dev/null
 chown 1000:1000 "$SYS_DIR" 2>/dev/null
 chcon u:object_r:system_data_file:s0 "$SYS_DIR" 2>/dev/null
 
-# Pick matching ABI binary (arm64-v8a or armeabi-v7a)
+# Pick matching ABI binary (arm64-v8a, armeabi-v7a, x86_64, or x86)
 ABI=$(getprop ro.product.cpu.abi 2>/dev/null)
 case "$ABI" in
   arm64*) BIN_SRC="$MODDIR/bin/arm64-v8a/causentryd" ;;
   armeabi*) BIN_SRC="$MODDIR/bin/armeabi-v7a/causentryd" ;;
+  x86_64) BIN_SRC="$MODDIR/bin/x86_64/causentryd" ;;
+  x86) BIN_SRC="$MODDIR/bin/x86/causentryd" ;;
   *) BIN_SRC="$MODDIR/bin/arm64-v8a/causentryd" ;;
 esac
+[ -f "$BIN_SRC" ] || BIN_SRC="$MODDIR/bin/arm64-v8a/causentryd"
 
 if [ -f "$BIN_SRC" ]; then
   cp -f "$BIN_SRC" "$DIR/causentryd" 2>/dev/null

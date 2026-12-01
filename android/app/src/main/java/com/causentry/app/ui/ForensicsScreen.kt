@@ -5,6 +5,7 @@ import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -31,11 +32,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -194,12 +194,12 @@ fun ForensicsScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                    .padding(horizontal = 16.dp, vertical = 6.dp)
             ) {
-                // Row 1: Search + Record + Stream + Compact + Clear + Export
+                // Row 1: Wide Search Field + Record + Play/Pause
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(
@@ -207,10 +207,10 @@ fun ForensicsScreen(
                             .weight(1f)
                             .height(40.dp)
                             .clip(RoundedCornerShape(10.dp))
-                            .background(cs.surface)
+                            .background(ext.surfaceHigh)
                             .border(
                                 1.dp,
-                                if (regexError != null) ext.danger.copy(alpha = 0.7f) else ext.border,
+                                if (regexError != null) ext.danger.copy(alpha = 0.7f) else ext.border.copy(alpha = 0.7f),
                                 RoundedCornerShape(10.dp)
                             )
                             .padding(horizontal = 10.dp),
@@ -222,13 +222,13 @@ fun ForensicsScreen(
                             tint = cs.onSurfaceVariant,
                             modifier = Modifier.size(16.dp)
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
                         Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                             if (searchQuery.isEmpty()) {
                                 Text(
                                     text = stringResource(if (regexMode) R.string.forensics_regex_hint else R.string.forensics_search_hint),
-                                    color = cs.onSurfaceVariant.copy(alpha = 0.65f),
-                                    fontSize = 12.sp,
+                                    color = cs.onSurfaceVariant.copy(alpha = 0.7f),
+                                    fontSize = 12.5.sp,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -239,7 +239,7 @@ fun ForensicsScreen(
                                 singleLine = true,
                                 textStyle = TextStyle(
                                     color = cs.onSurface,
-                                    fontSize = 12.sp,
+                                    fontSize = 12.5.sp,
                                     fontFamily = if (regexMode) FontFamily.Monospace else FontFamily.Default
                                 ),
                                 cursorBrush = SolidColor(cs.primary),
@@ -256,7 +256,7 @@ fun ForensicsScreen(
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     onToggleRegexMode()
                                 }
-                                .padding(horizontal = 5.dp, vertical = 3.dp)
+                                .padding(horizontal = 6.dp, vertical = 3.dp)
                         ) {
                             Text(
                                 text = ".*",
@@ -269,20 +269,14 @@ fun ForensicsScreen(
 
                         if (searchQuery.isNotEmpty()) {
                             Spacer(modifier = Modifier.width(4.dp))
-                            Box(
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_close),
+                                contentDescription = "Clear search",
+                                tint = cs.onSurfaceVariant,
                                 modifier = Modifier
-                                    .size(24.dp)
-                                    .clip(CircleShape)
-                                    .clickable { onSearchQueryChange("") },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    painter = painterResource(id = R.drawable.ic_close),
-                                    contentDescription = "Clear search",
-                                    tint = cs.onSurfaceVariant,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                            }
+                                    .size(16.dp)
+                                    .clickable { onSearchQueryChange("") }
+                            )
                         }
                     }
 
@@ -309,66 +303,6 @@ fun ForensicsScreen(
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onToggleStream()
-                        }
-                    )
-
-                    // Compact mode toggle
-                    ToolbarIconButton(
-                        iconRes = R.drawable.ic_code,
-                        contentDescription = "Toggle Compact",
-                        tint = if (isCompactMode) cs.primary else cs.onSurfaceVariant,
-                        active = isCompactMode,
-                        activeColor = cs.primary,
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            isCompactMode = !isCompactMode
-                        }
-                    )
-
-                    // Clear
-                    ToolbarIconButton(
-                        iconRes = R.drawable.ic_delete,
-                        contentDescription = "Clear Logs",
-                        tint = cs.onSurfaceVariant,
-                        active = false,
-                        activeColor = ext.border,
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            onClearLogs()
-                        }
-                    )
-
-                    // Export ZIP / Log
-                    ToolbarIconButton(
-                        iconRes = R.drawable.ic_download,
-                        contentDescription = "Export ZIP",
-                        tint = cs.primary,
-                        active = false,
-                        activeColor = cs.primary,
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            val exporter = onExportZip ?: onExportLogs
-                            val file = exporter()
-                            if (file != null) {
-                                try {
-                                    val uri = FileProvider.getUriForFile(
-                                        context,
-                                        "${context.packageName}.fileprovider",
-                                        file
-                                    )
-                                    val mime = if (file.extension.equals("zip", true)) "application/zip" else "text/plain"
-                                    val intent = Intent(Intent.ACTION_SEND).apply {
-                                        type = mime
-                                        putExtra(Intent.EXTRA_STREAM, uri)
-                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                    }
-                                    context.startActivity(Intent.createChooser(intent, "Share Forensic Log"))
-                                } catch (_: Exception) {
-                                    Toast.makeText(context, "Exported: ${file.absolutePath}", Toast.LENGTH_LONG).show()
-                                }
-                            } else {
-                                Toast.makeText(context, "Failed to export", Toast.LENGTH_SHORT).show()
-                            }
                         }
                     )
                 }
@@ -455,7 +389,7 @@ fun ForensicsScreen(
 
                 Spacer(modifier = Modifier.height(6.dp))
 
-                // Filter Chips Row
+                // Row 2: Slim Filter Chips Row
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -463,50 +397,49 @@ fun ForensicsScreen(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    FilterChip(
-                        selected = selectedPackage != null,
+                    val appSelected = selectedPackage != null
+                    Surface(
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             showAppPickerDialog = true
                         },
-                        label = {
+                        shape = RoundedCornerShape(8.dp),
+                        color = if (appSelected) cs.primary.copy(alpha = 0.16f) else ext.surfaceHigh,
+                        border = BorderStroke(
+                            1.dp,
+                            if (appSelected) cs.primary else ext.border.copy(alpha = 0.7f)
+                        )
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.5.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Text(
                                 text = when {
-                                    selectedApp != null -> "App: ${selectedApp.label}"
-                                    selectedPackage != null -> "App: $selectedPackage"
+                                    selectedApp != null -> selectedApp.label
+                                    selectedPackage != null -> selectedPackage
                                     else -> "All Apps"
                                 },
                                 fontSize = 11.sp,
-                                fontWeight = if (selectedPackage != null) FontWeight.Bold else FontWeight.Medium,
+                                fontWeight = if (appSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                color = if (appSelected) cs.primary else cs.onSurfaceVariant,
                                 maxLines = 1,
+                                softWrap = false,
                                 overflow = TextOverflow.Ellipsis
                             )
-                        },
-                        trailingIcon = if (selectedPackage != null) {
-                            {
+                            if (appSelected) {
+                                Spacer(modifier = Modifier.width(5.dp))
                                 Icon(
                                     painter = painterResource(id = R.drawable.ic_close),
                                     contentDescription = "Clear app filter",
                                     tint = cs.primary,
                                     modifier = Modifier
-                                        .size(14.dp)
+                                        .size(13.dp)
                                         .clickable { onSelectPackage(null) }
                                 )
                             }
-                        } else null,
-                        shape = RoundedCornerShape(8.dp),
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = cs.primary.copy(alpha = 0.18f),
-                            selectedLabelColor = cs.primary,
-                            containerColor = cs.surface,
-                            labelColor = cs.onSurfaceVariant
-                        ),
-                        border = FilterChipDefaults.filterChipBorder(
-                            enabled = true,
-                            selected = selectedPackage != null,
-                            borderColor = if (selectedPackage != null) cs.primary else ext.border
-                        )
-                    )
+                        }
+                    }
 
                     LevelChip("All", selectedLevel == null) { onSelectLevel(null) }
                     LevelChip("Debug+", selectedLevel == LogLevel.DEBUG, cs.primary) {
@@ -518,70 +451,140 @@ fun ForensicsScreen(
                     LevelChip("Warn+", selectedLevel == LogLevel.WARN, ext.warning) {
                         onSelectLevel(if (selectedLevel == LogLevel.WARN) null else LogLevel.WARN)
                     }
-                    LevelChip("Error & Crash", selectedLevel == LogLevel.ERROR, ext.danger) {
+                    LevelChip("Error", selectedLevel == LogLevel.ERROR, ext.danger) {
                         onSelectLevel(if (selectedLevel == LogLevel.ERROR) null else LogLevel.ERROR)
                     }
 
-                    FilterChip(
-                        selected = showAdvanced || hasAdvancedFilter,
+                    val advActive = showAdvanced || hasAdvancedFilter
+                    Surface(
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             showAdvanced = !showAdvanced
                         },
-                        label = {
-                            Text(
-                                text = if (hasAdvancedFilter) "Filters *" else "Filters",
-                                fontSize = 11.sp,
-                                fontWeight = if (hasAdvancedFilter) FontWeight.Bold else FontWeight.Medium
-                            )
-                        },
-                        leadingIcon = {
+                        shape = RoundedCornerShape(8.dp),
+                        color = if (advActive) cs.primary.copy(alpha = 0.16f) else ext.surfaceHigh,
+                        border = BorderStroke(1.dp, if (advActive) cs.primary else ext.border.copy(alpha = 0.7f))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.5.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Icon(
                                 painter = painterResource(id = R.drawable.ic_tune),
                                 contentDescription = null,
-                                modifier = Modifier.size(13.dp)
+                                tint = if (advActive) cs.primary else cs.onSurfaceVariant,
+                                modifier = Modifier.size(12.dp)
                             )
-                        },
-                        shape = RoundedCornerShape(8.dp),
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = cs.primary.copy(alpha = 0.18f),
-                            selectedLabelColor = cs.primary,
-                            containerColor = cs.surface,
-                            labelColor = cs.onSurfaceVariant
-                        ),
-                        border = FilterChipDefaults.filterChipBorder(
-                            enabled = true,
-                            selected = showAdvanced || hasAdvancedFilter,
-                            borderColor = if (showAdvanced || hasAdvancedFilter) cs.primary else ext.border
-                        )
-                    )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = if (hasAdvancedFilter) "Filters *" else "Filters",
+                                fontSize = 11.sp,
+                                fontWeight = if (advActive) FontWeight.SemiBold else FontWeight.Medium,
+                                color = if (advActive) cs.primary else cs.onSurfaceVariant,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
 
                     if (hasActiveFilter) {
-                        FilterChip(
-                            selected = false,
+                        Surface(
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onResetFilters()
                                 showAdvanced = false
                             },
-                            label = {
-                                Text(
-                                    text = stringResource(R.string.action_reset),
-                                    color = ext.danger,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            },
                             shape = RoundedCornerShape(8.dp),
-                            colors = FilterChipDefaults.filterChipColors(
-                                containerColor = ext.danger.copy(alpha = 0.12f),
-                                labelColor = ext.danger
-                            ),
-                            border = FilterChipDefaults.filterChipBorder(
-                                enabled = true,
-                                selected = false,
-                                borderColor = ext.danger.copy(alpha = 0.4f)
+                            color = ext.danger.copy(alpha = 0.12f),
+                            border = BorderStroke(1.dp, ext.danger.copy(alpha = 0.4f))
+                        ) {
+                            Text(
+                                text = stringResource(R.string.action_reset),
+                                color = ext.danger,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.5.dp)
                             )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                // Row 3: Slim Labeled Action Strip (Compact, Clear, Export)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (isStreaming) "${logs.size} lines" else "Paused (${logs.size})",
+                        color = if (isStreaming) cs.onSurfaceVariant else ext.warning,
+                        fontSize = 10.5.sp,
+                        fontFamily = FontFamily.Monospace,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 8.dp)
+                    )
+
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        UtilityActionPill(
+                            label = "Compact",
+                            iconRes = R.drawable.ic_code,
+                            active = isCompactMode,
+                            activeColor = cs.primary,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                isCompactMode = !isCompactMode
+                            }
+                        )
+                        UtilityActionPill(
+                            label = "Clear",
+                            iconRes = R.drawable.ic_delete,
+                            active = false,
+                            activeColor = ext.danger,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onClearLogs()
+                            }
+                        )
+                        UtilityActionPill(
+                            label = "Export",
+                            iconRes = R.drawable.ic_download,
+                            active = false,
+                            activeColor = cs.primary,
+                            tintOverride = cs.primary,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                val exporter = onExportZip ?: onExportLogs
+                                val file = exporter()
+                                if (file != null) {
+                                    try {
+                                        val uri = FileProvider.getUriForFile(
+                                            context,
+                                            "${context.packageName}.fileprovider",
+                                            file
+                                        )
+                                        val mime = if (file.extension.equals("zip", true)) "application/zip" else "text/plain"
+                                        val intent = Intent(Intent.ACTION_SEND).apply {
+                                            type = mime
+                                            putExtra(Intent.EXTRA_STREAM, uri)
+                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                        }
+                                        context.startActivity(Intent.createChooser(intent, "Share Forensic Log"))
+                                    } catch (_: Exception) {
+                                        Toast.makeText(context, "Exported: ${file.absolutePath}", Toast.LENGTH_LONG).show()
+                                    }
+                                } else {
+                                    Toast.makeText(context, "Failed to export", Toast.LENGTH_SHORT).show()
+                                }
+                            }
                         )
                     }
                 }
@@ -599,7 +602,7 @@ fun ForensicsScreen(
                 )
             }
 
-            HorizontalDivider(color = ext.border.copy(alpha = 0.6f), thickness = 1.dp)
+            HorizontalDivider(color = ext.border.copy(alpha = 0.6f), thickness = 0.5.dp)
 
             if (logs.isEmpty()) {
                 Box(
@@ -693,6 +696,51 @@ fun ForensicsScreen(
 }
 
 @Composable
+private fun UtilityActionPill(
+    label: String,
+    iconRes: Int,
+    active: Boolean,
+    activeColor: Color,
+    tintOverride: Color? = null,
+    onClick: () -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    val ext = LocalCausentryColors.current
+    val fg = tintOverride ?: if (active) activeColor else cs.onSurfaceVariant
+
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(7.dp),
+        color = if (active) activeColor.copy(alpha = 0.16f) else ext.surfaceHigh,
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (active) activeColor.copy(alpha = 0.7f) else ext.border.copy(alpha = 0.65f)
+        )
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                painter = painterResource(id = iconRes),
+                contentDescription = label,
+                tint = fg,
+                modifier = Modifier.size(12.dp)
+            )
+            Spacer(modifier = Modifier.width(4.dp))
+            Text(
+                text = label,
+                color = fg,
+                fontSize = 10.5.sp,
+                fontWeight = if (active || tintOverride != null) FontWeight.SemiBold else FontWeight.Medium,
+                maxLines = 1,
+                softWrap = false
+            )
+        }
+    }
+}
+
+@Composable
 private fun CrashReportsPanel(
     reports: List<CrashThreatReport>,
     expanded: Boolean,
@@ -707,7 +755,7 @@ private fun CrashReportsPanel(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 4.dp)
+            .padding(horizontal = 16.dp, vertical = 4.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(ext.danger.copy(alpha = 0.08f))
             .border(1.dp, ext.danger.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
@@ -907,30 +955,26 @@ private fun LevelChip(
     val cs = MaterialTheme.colorScheme
     val ext = LocalCausentryColors.current
     val haptic = LocalHapticFeedback.current
-    FilterChip(
-        selected = selected,
+    Surface(
         onClick = {
             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             onClick()
         },
-        label = {
-            Text(
-                text = label,
-                fontSize = 11.sp,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-            )
-        },
         shape = RoundedCornerShape(8.dp),
-        colors = FilterChipDefaults.filterChipColors(
-            selectedContainerColor = activeColor.copy(alpha = 0.2f),
-            selectedLabelColor = activeColor,
-            containerColor = cs.surface,
-            labelColor = cs.onSurfaceVariant
-        ),
-        border = FilterChipDefaults.filterChipBorder(
-            enabled = true,
-            selected = selected,
-            borderColor = if (selected) activeColor else ext.border
+        color = if (selected) activeColor.copy(alpha = 0.16f) else ext.surfaceHigh,
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (selected) activeColor else ext.border.copy(alpha = 0.7f)
         )
-    )
+    ) {
+        Text(
+            text = label,
+            fontSize = 11.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            color = if (selected) activeColor else cs.onSurfaceVariant,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.5.dp)
+        )
+    }
 }

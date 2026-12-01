@@ -1,25 +1,25 @@
 package com.causentry.app.ui.components
 
 import android.os.Build
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -31,6 +31,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.causentry.app.R
@@ -94,10 +95,8 @@ fun ThemeAndLanguageCard(
         Spacer(modifier = Modifier.height(6.dp))
 
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             val themes = listOf(
                 ThemeMode.SYSTEM to R.string.theme_system,
@@ -107,29 +106,20 @@ fun ThemeAndLanguageCard(
             )
             themes.forEach { (mode, labelRes) ->
                 val selected = themeMode == mode
-                FilterChip(
+                SegmentedOptionPill(
+                    label = stringResource(labelRes),
                     selected = selected,
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onThemeModeChange(mode)
                     },
-                    label = {
-                        Text(
-                            text = stringResource(labelRes),
-                            fontSize = 12.sp,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                        )
-                    },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = cs.primaryContainer,
-                        selectedLabelColor = cs.onPrimaryContainer
-                    )
+                    modifier = Modifier.weight(1f)
                 )
             }
         }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(10.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -172,10 +162,8 @@ fun ThemeAndLanguageCard(
         Spacer(modifier = Modifier.height(6.dp))
 
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             val languages = listOf(
                 AppLanguage.SYSTEM to R.string.lang_system,
@@ -184,7 +172,8 @@ fun ThemeAndLanguageCard(
             )
             languages.forEach { (lang, labelRes) ->
                 val selected = language == lang
-                FilterChip(
+                SegmentedOptionPill(
+                    label = stringResource(labelRes),
                     selected = selected,
                     onClick = {
                         if (lang != language) {
@@ -192,19 +181,48 @@ fun ThemeAndLanguageCard(
                             onLanguageChange(lang)
                         }
                     },
-                    label = {
-                        Text(
-                            text = stringResource(labelRes),
-                            fontSize = 12.sp,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                        )
-                    },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = cs.primaryContainer,
-                        selectedLabelColor = cs.onPrimaryContainer
-                    )
+                    modifier = Modifier.weight(1f)
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun SegmentedOptionPill(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val cs = MaterialTheme.colorScheme
+    val ext = LocalCausentryColors.current
+
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(9.dp),
+        color = if (selected) cs.primaryContainer else ext.surfaceHigh,
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (selected) cs.primary else ext.border.copy(alpha = 0.7f)
+        ),
+        modifier = modifier.height(36.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 6.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = label,
+                color = if (selected) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                fontSize = 11.5.sp,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }

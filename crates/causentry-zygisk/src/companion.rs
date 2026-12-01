@@ -9,13 +9,58 @@
 
 use crate::dex_loader::set_policy_channel_fd;
 use crate::log;
+use crate::parse_isolate_uids;
 use crate::zygisk_abi::ApiTable;
-use causentry_proto::{CompanionHandshake, INTERNAL_SOCK_PATH, TargetProcess};
+use causentry_proto::{CLOAK_FALLBACK_PATH, CompanionHandshake, INTERNAL_SOCK_PATH, TargetProcess};
 use std::ffi::c_int;
+use std::fs;
 use std::mem::{size_of, zeroed};
+use std::os::unix::fs::MetadataExt;
 use std::ptr;
+use std::sync::{Mutex, OnceLock};
 use std::thread;
 use std::time::Duration;
+
+struct IsolateUidCache {
+    mtime: i64,
+    mtime_nsec: i64,
+    len: u64,
+    uids: Vec<i32>,
+}
+
+impl IsolateUidCache {
+    fn new() -> Self {
+        Self {
+            mtime: i64::MIN,
+            mtime_nsec: i64::MIN,
+            len: u64::MAX,
+            uids: Vec::new(),
+        }
+    }
+}
+
+static G_ISOLATE_CACHE: OnceLock<Mutex<IsolateUidCache>> = OnceLock::new();
+
+fn is_isolated_app_id(app_id: i32) -> bool {
+    let cache = G_ISOLATE_CACHE.get_or_init(|| Mutex::new(IsolateUidCache::new()));
+    let Ok(mut guard) = cache.lock() else {
+        return false;
+    };
+    if let Ok(meta) = fs::metadata(CLOAK_FALLBACK_PATH) {
+        let mtime = meta.mtime();
+        let mtime_nsec = meta.mtime_nsec();
+        let len = meta.len();
+        if guard.mtime != mtime || guard.mtime_nsec != mtime_nsec || guard.len != len {
+            if let Ok(contents) = fs::read_to_string(CLOAK_FALLBACK_PATH) {
+                guard.uids = parse_isolate_uids(&contents);
+            }
+            guard.mtime = mtime;
+            guard.mtime_nsec = mtime_nsec;
+            guard.len = len;
+        }
+    }
+    guard.uids.contains(&app_id)
+}
 
 fn set_socket_timeout(fd: c_int, secs: libc::time_t) {
     let tv = libc::timeval {
@@ -171,6 +216,12 @@ pub fn handle_companion_request(client: c_int) {
         )
     };
     if n == size_of::<CompanionHandshake>() as isize {
+        if req.target == TargetProcess::CheckUnmount as i32 {
+            let app_id = req.pid % 100_000;
+            let ans: u8 = u8::from(app_id >= 10_000 && is_isolated_app_id(app_id));
+            let _ = write_all_fd(client, &[ans]);
+            return;
+        }
         let daemon_fd = connect_to_daemon_internal_socket();
         if daemon_fd >= 0 {
             let relay_fd = unsafe { libc::dup(client) };
@@ -254,4 +305,37 @@ pub fn acquire_policy_socket_fd(api: *mut ApiTable, target: TargetProcess, _is_a
         ));
     }
     unsafe { libc::close(client) };
+}
+
+/// Asks the root companion whether `uid` belongs to an `isolate=true` target app.
+pub fn should_force_unmount(api: *mut ApiTable, uid: i32) -> bool {
+    if api.is_null() || uid < 10_000 {
+        return false;
+    }
+    let client = unsafe { (*api).connect_companion() };
+    if client < 0 {
+        return false;
+    }
+    set_socket_timeout(client, 1);
+    let req = CompanionHandshake {
+        target: TargetProcess::CheckUnmount as i32,
+        pid: uid,
+    };
+    let sent = unsafe {
+        libc::send(
+            client,
+            (&raw const req).cast(),
+            size_of::<CompanionHandshake>(),
+            libc::MSG_NOSIGNAL,
+        )
+    };
+    let mut ans: u8 = 0;
+    let should = if sent == size_of::<CompanionHandshake>() as isize {
+        let got = unsafe { libc::recv(client, (&raw mut ans).cast(), 1, libc::MSG_WAITALL) };
+        got == 1 && ans == 1
+    } else {
+        false
+    };
+    unsafe { libc::close(client) };
+    should
 }

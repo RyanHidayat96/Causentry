@@ -125,6 +125,27 @@ mod unix_main {
                             v["fuse"]["active"], v["fuse"]["covered"], v["fuse"]["targetCount"]
                         );
                         println!("susfs        : {}", v["susfs"].as_str().unwrap_or("unsupported"));
+                        println!("selinux      : {}", v["selinux"].as_str().unwrap_or("unknown"));
+                        println!(
+                            "resetprop    : {}",
+                            if v["resetpropAvailable"].as_bool().unwrap_or(false) {
+                                "available"
+                            } else {
+                                "missing"
+                            }
+                        );
+                        let su_paths = v["legacySuPaths"]
+                            .as_array()
+                            .map(|a| a.iter().filter_map(|x| x.as_str()).collect::<Vec<_>>())
+                            .unwrap_or_default();
+                        println!(
+                            "legacy su    : {}",
+                            if su_paths.is_empty() {
+                                "none".to_string()
+                            } else {
+                                su_paths.join(", ")
+                            }
+                        );
                         println!("targets      : {}", v["targets"]);
                     } else {
                         println!("{resp}");

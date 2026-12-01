@@ -1,5 +1,6 @@
 package com.causentry.app.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -9,25 +10,26 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -37,9 +39,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -99,128 +104,173 @@ fun ForensicAppPickerDialog(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
     ) {
-        Column(
+        Surface(
             modifier = Modifier
-                .fillMaxWidth(0.92f)
-                .fillMaxHeight(0.85f)
-                .clip(RoundedCornerShape(20.dp))
-                .background(cs.surface)
-                .border(1.dp, ext.border, RoundedCornerShape(20.dp))
-                .padding(18.dp)
+                .fillMaxSize()
+                .imePadding(),
+            color = cs.background
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Filter Logs by App", color = cs.onSurface, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                    Text("Select an application to inspect live process logs", color = cs.onSurfaceVariant, fontSize = 12.sp)
+                // Compact 56dp Top Bar
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(56.dp)
+                        .padding(start = 4.dp, end = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(onClick = onDismiss) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_close),
+                            contentDescription = "Close",
+                            tint = cs.onSurface,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Filter Logs by App",
+                            color = cs.onSurface,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "Select an application to inspect live process logs",
+                            color = cs.onSurfaceVariant,
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
 
-                IconButton(onClick = onDismiss) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_close),
-                        contentDescription = "Close",
-                        tint = cs.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
+                HorizontalDivider(thickness = 0.5.dp, color = ext.border.copy(alpha = 0.7f))
 
-            Spacer(modifier = Modifier.height(12.dp))
-
-            OutlinedTextField(
-                value = searchQuery,
-                onValueChange = { searchQuery = it },
-                placeholder = { Text("Search by app name or package…", color = cs.onSurfaceVariant.copy(alpha = 0.7f), fontSize = 12.sp) },
-                singleLine = true,
-                leadingIcon = {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_search),
-                        contentDescription = null,
-                        tint = cs.onSurfaceVariant,
-                        modifier = Modifier.size(16.dp)
-                    )
-                },
-                trailingIcon = {
-                    if (searchQuery.isNotEmpty()) {
-                        IconButton(onClick = { searchQuery = "" }) {
+                // Compact Search + Category Chips
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(42.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(ext.surfaceHigh)
+                            .border(1.dp, ext.border.copy(alpha = 0.7f), RoundedCornerShape(10.dp))
+                            .padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_search),
+                            contentDescription = null,
+                            tint = cs.onSurfaceVariant,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                            if (searchQuery.isEmpty()) {
+                                Text(
+                                    text = "Search by app name or package…",
+                                    color = cs.onSurfaceVariant.copy(alpha = 0.7f),
+                                    fontSize = 13.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            BasicTextField(
+                                value = searchQuery,
+                                onValueChange = { searchQuery = it },
+                                singleLine = true,
+                                cursorBrush = SolidColor(cs.primary),
+                                textStyle = TextStyle(color = cs.onSurface, fontSize = 13.sp),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                        if (searchQuery.isNotEmpty()) {
                             Icon(
                                 painter = painterResource(id = R.drawable.ic_close),
                                 contentDescription = "Clear",
                                 tint = cs.onSurfaceVariant,
-                                modifier = Modifier.size(14.dp)
+                                modifier = Modifier
+                                    .size(16.dp)
+                                    .clickable { searchQuery = "" }
                             )
                         }
                     }
-                },
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(10.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = cs.primary,
-                    unfocusedBorderColor = ext.border,
-                    focusedContainerColor = ext.surfaceHigh,
-                    unfocusedContainerColor = ext.surfaceHigh,
-                    focusedTextColor = cs.onSurface,
-                    unfocusedTextColor = cs.onSurface
-                )
-            )
 
-            Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                CategoryChip("All", allApps.size, categoryFilter == AppCategoryFilter.ALL) { categoryFilter = AppCategoryFilter.ALL }
-                CategoryChip("Protected", protectedCount, categoryFilter == AppCategoryFilter.PROTECTED) { categoryFilter = AppCategoryFilter.PROTECTED }
-                CategoryChip("User", userCount, categoryFilter == AppCategoryFilter.USER) { categoryFilter = AppCategoryFilter.USER }
-                CategoryChip("System", systemCount, categoryFilter == AppCategoryFilter.SYSTEM) { categoryFilter = AppCategoryFilter.SYSTEM }
-            }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        CategoryChip("All", allApps.size, categoryFilter == AppCategoryFilter.ALL) {
+                            categoryFilter = AppCategoryFilter.ALL
+                        }
+                        CategoryChip("Protected", protectedCount, categoryFilter == AppCategoryFilter.PROTECTED) {
+                            categoryFilter = AppCategoryFilter.PROTECTED
+                        }
+                        CategoryChip("User", userCount, categoryFilter == AppCategoryFilter.USER) {
+                            categoryFilter = AppCategoryFilter.USER
+                        }
+                        CategoryChip("System", systemCount, categoryFilter == AppCategoryFilter.SYSTEM) {
+                            categoryFilter = AppCategoryFilter.SYSTEM
+                        }
+                    }
+                }
 
-            Spacer(modifier = Modifier.height(10.dp))
+                HorizontalDivider(thickness = 0.5.dp, color = ext.border.copy(alpha = 0.7f))
 
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(ext.surfaceHigh)
-                    .border(1.dp, ext.border, RoundedCornerShape(12.dp))
-            ) {
-                LazyColumn(modifier = Modifier.fillMaxSize()) {
-                    item {
+                // Full-Bleed App List
+                LazyColumn(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                ) {
+                    item(key = "__global__") {
                         val isGlobalSelected = currentPackage == null
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .background(if (isGlobalSelected) cs.primary.copy(alpha = 0.08f) else Color.Transparent)
                                 .clickable {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     onSelectPackage(null)
                                     onDismiss()
                                 }
-                                .background(if (isGlobalSelected) cs.primary.copy(alpha = 0.14f) else ext.surfaceHigh)
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(36.dp)
+                                    .size(34.dp)
                                     .clip(CircleShape)
-                                    .background(cs.surface),
+                                    .background(ext.surfaceHigh),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     painter = painterResource(id = R.drawable.ic_refresh),
                                     contentDescription = null,
                                     tint = if (isGlobalSelected) cs.primary else cs.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp)
+                                    modifier = Modifier.size(17.dp)
                                 )
                             }
                             Spacer(modifier = Modifier.width(12.dp))
@@ -234,7 +284,7 @@ fun ForensicAppPickerDialog(
                                 Text(
                                     text = "Inspect all system, user, and background process events",
                                     color = cs.onSurfaceVariant,
-                                    fontSize = 10.sp
+                                    fontSize = 10.5.sp
                                 )
                             }
                             if (isGlobalSelected) {
@@ -242,6 +292,11 @@ fun ForensicAppPickerDialog(
                                 StatusPill("ACTIVE", cs.primary)
                             }
                         }
+                        HorizontalDivider(
+                            thickness = 0.5.dp,
+                            color = ext.border.copy(alpha = 0.35f),
+                            modifier = Modifier.padding(start = 62.dp, end = 16.dp)
+                        )
                     }
 
                     items(filteredApps, key = { it.packageName }) { app ->
@@ -249,43 +304,59 @@ fun ForensicAppPickerDialog(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .background(if (isSelected) cs.primary.copy(alpha = 0.08f) else Color.Transparent)
                                 .clickable {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     onSelectPackage(app.packageName)
                                     onDismiss()
                                 }
-                                .background(if (isSelected) cs.primary.copy(alpha = 0.14f) else ext.surfaceHigh)
-                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                                .padding(horizontal = 16.dp, vertical = 9.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            AppIconItem(packageName = app.packageName, label = app.label, iconLoader = iconLoader, size = 36.dp)
+                            AppIconItem(
+                                packageName = app.packageName,
+                                label = app.label,
+                                iconLoader = iconLoader,
+                                size = 34.dp
+                            )
                             Spacer(modifier = Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
                                     Text(
                                         text = app.label,
                                         color = if (isSelected) cs.primary else cs.onSurface,
-                                        fontSize = 13.sp,
+                                        fontSize = 13.5.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f, fill = false)
                                     )
                                     if (app.isProtected) {
-                                        Spacer(modifier = Modifier.width(6.dp))
                                         StatusPill("PROTECTED", cs.primary)
                                     }
                                 }
                                 Text(
                                     text = app.packageName,
                                     color = cs.onSurfaceVariant,
-                                    fontSize = 10.sp,
+                                    fontSize = 10.5.sp,
                                     fontFamily = FontFamily.Monospace,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
+                            if (isSelected) {
+                                Spacer(modifier = Modifier.width(8.dp))
+                                StatusPill("ACTIVE", cs.primary)
+                            }
                         }
+                        HorizontalDivider(
+                            thickness = 0.5.dp,
+                            color = ext.border.copy(alpha = 0.35f),
+                            modifier = Modifier.padding(start = 62.dp, end = 16.dp)
+                        )
                     }
                 }
             }
@@ -304,30 +375,26 @@ private fun CategoryChip(
     val ext = LocalCausentryColors.current
     val haptic = LocalHapticFeedback.current
 
-    FilterChip(
-        selected = selected,
+    Surface(
         onClick = {
             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             onClick()
         },
-        label = {
-            Text(
-                text = "$label ($count)",
-                fontSize = 11.sp,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-            )
-        },
         shape = RoundedCornerShape(8.dp),
-        colors = FilterChipDefaults.filterChipColors(
-            selectedContainerColor = cs.primary.copy(alpha = 0.2f),
-            selectedLabelColor = cs.primary,
-            containerColor = cs.surface,
-            labelColor = cs.onSurfaceVariant
-        ),
-        border = FilterChipDefaults.filterChipBorder(
-            enabled = true,
-            selected = selected,
-            borderColor = if (selected) cs.primary else ext.border
+        color = if (selected) cs.primary.copy(alpha = 0.16f) else ext.surfaceHigh,
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (selected) cs.primary.copy(alpha = 0.85f) else ext.border.copy(alpha = 0.7f)
         )
-    )
+    ) {
+        Text(
+            text = "$label ($count)",
+            fontSize = 11.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            color = if (selected) cs.primary else cs.onSurfaceVariant,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.5.dp)
+        )
+    }
 }

@@ -117,6 +117,20 @@ class ConfigBackupManager @Inject constructor(
     }
 
     /**
+     * Fetches the authoritative live state from `causentryd` and serializes it as JSON.
+     * Refuses to export when the daemon is offline so callers never write an empty backup.
+     */
+    suspend fun exportLiveBackupJson(): Result<String> = withContext(Dispatchers.IO) {
+        val live = daemonBridge.refresh()
+        if (!live.daemonAlive) {
+            return@withContext Result.failure(
+                Exception(live.rpcError ?: "Causentry daemon is offline")
+            )
+        }
+        Result.success(createBackupJson(live))
+    }
+
+    /**
      * Exports backup to a shareable file in the app cache directory.
      */
     suspend fun exportToCache(status: DaemonStatus): File = withContext(Dispatchers.IO) {
@@ -137,7 +151,7 @@ class ConfigBackupManager @Inject constructor(
     }
 
     /**
-     * Parses and validates a JSON backup from URI (supports Causentry and HMA-OSS).
+     * Parses and validates a Causentry JSON backup from URI.
      */
     suspend fun parseBackupUri(uri: Uri): Result<ParsedBackupInfo> = withContext(Dispatchers.IO) {
         try {
@@ -185,8 +199,13 @@ class ConfigBackupManager @Inject constructor(
             // Pull the live state first: inherit-if-absent depends on statusFlow being
             // current, and a stale snapshot (UNKNOWN / pre-cloak) would let the restore
             // fall back to defaults and silently switch protection off.
-            runCatching { daemonBridge.refresh() }
-            val currentStatus = daemonBridge.statusFlow.value
+            val currentStatus = runCatching { daemonBridge.refresh() }
+                .getOrElse { daemonBridge.statusFlow.value }
+            if (!currentStatus.daemonAlive) {
+                return@withContext Result.failure(
+                    Exception(currentStatus.rpcError ?: "Causentry daemon is offline")
+                )
+            }
             val currentJson = JSONObject(createBackupJson(currentStatus)).optJSONObject("config")?.toString() ?: "{}"
             val resultJsonString = com.causentry.app.core.CausentryRustBridge.mergeBackupConfigJson(
                 currentJson,

@@ -339,7 +339,7 @@ public final class BackupCore {
             int appPolicyCount = appsObj == null ? 0 : appsObj.size();
 
             out.put("ok", Boolean.TRUE);
-            out.put("format", root.containsKey("templates") ? "HMA-OSS" : "Direct Config");
+            out.put("format", root.containsKey("templates") ? "Legacy JSON" : "Direct Config");
             out.put("sourceVersion", new JNum("1", 1L));
             out.put("targetCount", new JNum(Integer.toString(targets.size()), (long) targets.size()));
             out.put("templateCount", new JNum(Integer.toString(tplNames.size()), (long) tplNames.size()));
@@ -357,7 +357,31 @@ public final class BackupCore {
             return sb.toString();
         }
 
-        return makeError("Unrecognized backup format. File must be a Causentry or HMA-OSS JSON backup.");
+        return makeError("Unrecognized backup format. File must be a valid Causentry JSON backup.");
+    }
+
+    private static List<Object> unionStrings(List<String> first, List<String> second) {
+        LinkedHashSet<String> merged = new LinkedHashSet<>();
+        for (String item : first) {
+            if (item != null && !item.isEmpty()) merged.add(item);
+        }
+        for (String item : second) {
+            if (item != null && !item.isEmpty()) merged.add(item);
+        }
+        return new ArrayList<Object>(merged);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<String> valueStringList(Object val) {
+        List<String> out = new ArrayList<>();
+        if (val instanceof List) {
+            for (Object item : (List<Object>) val) {
+                if (item instanceof String && !((String) item).isEmpty()) {
+                    out.add((String) item);
+                }
+            }
+        }
+        return out;
     }
 
     private static List<Object> mergeStringList(
@@ -424,7 +448,7 @@ public final class BackupCore {
         if (impApps != null) {
             for (Map.Entry<String, Object> e : impApps.entrySet()) {
                 if (e.getValue() instanceof LinkedHashMap) {
-                    LinkedHashMap<String, Object> prev = optObj(curApps, e.getKey());
+                    LinkedHashMap<String, Object> prev = replaceAll ? null : optObj(curApps, e.getKey());
                     appsMap.put(e.getKey(), mergeAppEntry((LinkedHashMap<String, Object>) e.getValue(), prev));
                 }
             }
@@ -436,14 +460,22 @@ public final class BackupCore {
         LinkedHashMap<String, Object> tplsMap = new LinkedHashMap<>();
         if (!replaceAll) {
             for (Map.Entry<String, Object> e : curTpls.entrySet()) {
-                if (e.getValue() instanceof List) tplsMap.put(e.getKey(), e.getValue());
+                if (e.getValue() instanceof List) {
+                    tplsMap.put(e.getKey(), toJsonList(valueStringList(e.getValue())));
+                }
             }
         }
         LinkedHashMap<String, Object> impTpls = optObj(imported, "hideTemplates");
         if (impTpls == null) impTpls = optObj(imported, "templates");
         if (impTpls != null) {
             for (Map.Entry<String, Object> e : impTpls.entrySet()) {
-                tplsMap.put(e.getKey(), e.getValue() instanceof List ? e.getValue() : new ArrayList<>());
+                List<String> impPkgs = valueStringList(e.getValue());
+                if (replaceAll) {
+                    tplsMap.put(e.getKey(), toJsonList(impPkgs));
+                } else {
+                    List<String> existing = valueStringList(tplsMap.get(e.getKey()));
+                    tplsMap.put(e.getKey(), unionStrings(existing, impPkgs));
+                }
             }
         }
         out.put("hideTemplates", tplsMap);
@@ -460,14 +492,29 @@ public final class BackupCore {
         if (impHideMode.isEmpty()) impHideMode = curHideMode;
         out.put("hideMode", imported.containsKey("hideMode") ? impHideMode : curHideMode);
 
-        out.put("cloakPackages", imported.containsKey("cloakPackages")
-            ? toJsonList(optStringList(imported, "cloakPackages"))
-            : toJsonList(optStringList(current, "cloakPackages")));
+        out.put("cloakPackages", mergeStringList(optStringList(current, "cloakPackages"), imported, "cloakPackages", replaceAll));
 
-        LinkedHashMap<String, Object> storageVal = optObj(imported, "storageRules");
-        if (storageVal == null) storageVal = optObj(current, "storageRules");
-        if (storageVal == null) {
-            storageVal = new LinkedHashMap<>();
+        LinkedHashMap<String, Object> impStorage = optObj(imported, "storageRules");
+        LinkedHashMap<String, Object> curStorage = optObj(current, "storageRules");
+        LinkedHashMap<String, Object> storageVal = new LinkedHashMap<>();
+        if (impStorage != null) {
+            if (replaceAll || curStorage == null) {
+                storageVal.put("hiddenRootEntryNames", toJsonList(optStringList(impStorage, "hiddenRootEntryNames")));
+                storageVal.put("hiddenRelativePaths", toJsonList(optStringList(impStorage, "hiddenRelativePaths")));
+            } else {
+                storageVal.put(
+                    "hiddenRootEntryNames",
+                    unionStrings(optStringList(curStorage, "hiddenRootEntryNames"), optStringList(impStorage, "hiddenRootEntryNames"))
+                );
+                storageVal.put(
+                    "hiddenRelativePaths",
+                    unionStrings(optStringList(curStorage, "hiddenRelativePaths"), optStringList(impStorage, "hiddenRelativePaths"))
+                );
+            }
+        } else if (curStorage != null) {
+            storageVal.put("hiddenRootEntryNames", toJsonList(optStringList(curStorage, "hiddenRootEntryNames")));
+            storageVal.put("hiddenRelativePaths", toJsonList(optStringList(curStorage, "hiddenRelativePaths")));
+        } else {
             storageVal.put("hiddenRootEntryNames", new ArrayList<>());
             storageVal.put("hiddenRelativePaths", new ArrayList<>());
         }

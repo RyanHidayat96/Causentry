@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -374,8 +375,9 @@ fun StorageCloakCard(
                 },
                 modifier = Modifier
                     .weight(1f)
-                    .height(48.dp),
+                    .height(44.dp),
                 shape = RoundedCornerShape(10.dp),
+                contentPadding = PaddingValues(horizontal = 8.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = cs.primary, contentColor = cs.onPrimary)
             ) {
                 Text("+ Add Path", fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
@@ -387,8 +389,11 @@ fun StorageCloakCard(
                     onSaveStorageRules(emptyList(), emptyList())
                     Toast.makeText(context, "Restored default storage paths", Toast.LENGTH_SHORT).show()
                 },
-                modifier = Modifier.height(48.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .height(44.dp),
                 shape = RoundedCornerShape(10.dp),
+                contentPadding = PaddingValues(horizontal = 8.dp),
                 border = BorderStroke(1.dp, ext.border),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.onSurfaceVariant)
             ) {
@@ -417,14 +422,6 @@ private fun PathChipItem(
                 if (isDefault) ext.border else cs.primary.copy(alpha = 0.5f),
                 RoundedCornerShape(8.dp)
             )
-            .then(
-                if (!isDefault) {
-                    Modifier.clickable {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onDelete()
-                    }
-                } else Modifier
-            )
             .padding(start = 10.dp, end = if (isDefault) 10.dp else 6.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -442,7 +439,11 @@ private fun PathChipItem(
                 modifier = Modifier
                     .size(22.dp)
                     .clip(CircleShape)
-                    .background(ext.danger.copy(alpha = 0.14f)),
+                    .background(ext.danger.copy(alpha = 0.14f))
+                    .clickable {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onDelete()
+                    },
                 contentAlignment = Alignment.Center
             ) {
                 Icon(

@@ -12,6 +12,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,6 +28,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -42,8 +44,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -57,6 +57,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
@@ -65,6 +66,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -375,7 +377,7 @@ private fun TopAppBar(
         modifier = Modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(horizontal = 20.dp, vertical = 10.dp),
+            .padding(horizontal = 16.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -384,7 +386,7 @@ private fun TopAppBar(
                 Text(
                     text = stringResource(R.string.app_name),
                     color = cs.onBackground,
-                    fontSize = 20.sp,
+                    fontSize = 18.sp,
                     fontWeight = FontWeight.Bold
                 )
                 if (isSyncing) {
@@ -409,7 +411,7 @@ private fun TopAppBar(
             Text(
                 text = stringResource(if (isSyncing) R.string.subtitle_syncing else R.string.subtitle_control),
                 color = if (isSyncing) cs.primary else cs.onSurfaceVariant,
-                fontSize = 12.sp,
+                fontSize = 11.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -417,16 +419,16 @@ private fun TopAppBar(
 
         Box(
             modifier = Modifier
-                .size(44.dp)
-                .clip(RoundedCornerShape(12.dp))
+                .size(38.dp)
+                .clip(RoundedCornerShape(10.dp))
                 .clickable(enabled = !isRefreshing && !isSyncing, onClick = onRefresh)
                 .background(cs.surface)
-                .border(1.dp, ext.border, RoundedCornerShape(12.dp)),
+                .border(1.dp, ext.border, RoundedCornerShape(10.dp)),
             contentAlignment = Alignment.Center
         ) {
             if (isRefreshing || isSyncing) {
                 CircularProgressIndicator(
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(16.dp),
                     strokeWidth = 2.dp,
                     color = if (isSyncing) ext.warning else cs.primary
                 )
@@ -435,7 +437,7 @@ private fun TopAppBar(
                     painter = painterResource(id = R.drawable.ic_refresh),
                     contentDescription = "Refresh",
                     tint = cs.onSurface,
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier.size(17.dp)
                 )
             }
         }
@@ -471,56 +473,64 @@ private fun AppsScreen(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 3.dp)
         )
 
-        OutlinedTextField(
-            value = searchQuery,
-            onValueChange = onSearchChange,
-            placeholder = {
-                Text(
-                    text = if (allApps.isNotEmpty()) {
-                        stringResource(R.string.search_apps_count, allApps.size)
-                    } else {
-                        stringResource(R.string.search_apps_hint)
-                    },
-                    color = cs.onSurfaceVariant,
-                    fontSize = 13.5.sp
-                )
-            },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
+        // Compact 42dp Search Pill (matches Template Editor/Apply)
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 2.dp),
-            shape = RoundedCornerShape(12.dp),
-            leadingIcon = {
-                Icon(
-                    painter = painterResource(id = R.drawable.ic_search),
-                    contentDescription = null,
-                    tint = cs.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp)
-                )
-            },
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = cs.primary,
-                unfocusedBorderColor = ext.border,
-                focusedContainerColor = cs.surface,
-                unfocusedContainerColor = cs.surface,
-                focusedTextColor = cs.onSurface,
-                unfocusedTextColor = cs.onSurface
-            ),
-            trailingIcon = {
-                if (searchQuery.isNotEmpty()) {
-                    IconButton(onClick = { onSearchChange("") }) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.ic_close),
-                            contentDescription = "Clear",
-                            tint = cs.onSurfaceVariant,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
+                .padding(horizontal = 16.dp, vertical = 3.dp)
+                .height(42.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(ext.surfaceHigh)
+                .border(1.dp, ext.border.copy(alpha = 0.7f), RoundedCornerShape(10.dp))
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                painter = painterResource(id = R.drawable.ic_search),
+                contentDescription = null,
+                tint = cs.onSurfaceVariant,
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Box(
+                modifier = Modifier.weight(1f),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                if (searchQuery.isEmpty()) {
+                    Text(
+                        text = if (allApps.isNotEmpty()) {
+                            stringResource(R.string.search_apps_count, allApps.size)
+                        } else {
+                            stringResource(R.string.search_apps_hint)
+                        },
+                        color = cs.onSurfaceVariant.copy(alpha = 0.7f),
+                        fontSize = 13.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
+                BasicTextField(
+                    value = searchQuery,
+                    onValueChange = onSearchChange,
+                    singleLine = true,
+                    cursorBrush = SolidColor(cs.primary),
+                    textStyle = TextStyle(color = cs.onSurface, fontSize = 13.sp),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
-        )
+            if (searchQuery.isNotEmpty()) {
+                Icon(
+                    painter = painterResource(id = R.drawable.ic_close),
+                    contentDescription = "Clear",
+                    tint = cs.onSurfaceVariant,
+                    modifier = Modifier
+                        .size(16.dp)
+                        .clickable { onSearchChange("") }
+                )
+            }
+        }
 
         FilterChipRow(
             selectedFilter = selectedFilter,
@@ -529,7 +539,7 @@ private fun AppsScreen(
             protectedCount = protectedCount,
             userCount = userCount,
             systemCount = systemCount,
-            modifier = Modifier.padding(vertical = 6.dp)
+            modifier = Modifier.padding(top = 6.dp, bottom = 4.dp)
         )
 
         LazyColumn(
@@ -736,41 +746,57 @@ private fun TemplatesScreen(
             .fillMaxSize()
             .padding(horizontal = 16.dp)
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 10.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+                .padding(top = 8.dp, bottom = 6.dp)
         ) {
-            Column(modifier = Modifier.weight(1f)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Text(
                     text = stringResource(R.string.templates_title),
                     color = cs.onBackground,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
                 )
-                Text(
-                    text = stringResource(R.string.templates_subtitle),
-                    color = cs.onSurfaceVariant,
-                    fontSize = 12.sp
-                )
+
+                Spacer(modifier = Modifier.width(10.dp))
+
+                Button(
+                    onClick = {
+                        editingInitialName = ""
+                        editingName = ""
+                        editingPackages = emptyList()
+                        showEditor = true
+                    },
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = cs.primary, contentColor = cs.onPrimary),
+                    modifier = Modifier.height(36.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.action_new_template),
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
             }
 
-            Spacer(modifier = Modifier.width(10.dp))
+            Spacer(modifier = Modifier.height(4.dp))
 
-            Button(
-                onClick = {
-                    editingInitialName = ""
-                    editingName = ""
-                    editingPackages = emptyList()
-                    showEditor = true
-                },
-                shape = RoundedCornerShape(10.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = cs.primary, contentColor = cs.onPrimary)
-            ) {
-                Text(stringResource(R.string.action_new_template), fontWeight = FontWeight.Bold)
-            }
+            Text(
+                text = stringResource(R.string.templates_subtitle),
+                color = cs.onSurfaceVariant,
+                fontSize = 11.5.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
         }
 
         Column(
@@ -944,7 +970,7 @@ private fun ActionsScreen(
                     onClick = onApply,
                     modifier = Modifier
                         .weight(1f)
-                        .height(48.dp),
+                        .height(44.dp),
                     shape = RoundedCornerShape(10.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = cs.primary, contentColor = cs.onPrimary)
                 ) {
@@ -955,7 +981,7 @@ private fun ActionsScreen(
                     onClick = { showRestoreConfirm = true },
                     modifier = Modifier
                         .weight(1f)
-                        .height(48.dp),
+                        .height(44.dp),
                     shape = RoundedCornerShape(10.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = ext.danger, contentColor = cs.onError)
                 ) {
@@ -1028,7 +1054,7 @@ private fun ActionsScreen(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(240.dp)
+                    .height(200.dp)
                     .clip(RoundedCornerShape(10.dp))
                     .background(ext.surfaceHigh)
                     .border(1.dp, ext.border, RoundedCornerShape(10.dp))
@@ -1038,9 +1064,9 @@ private fun ActionsScreen(
                 Text(
                     text = if (status.log.isBlank()) stringResource(R.string.logs_empty) else status.log,
                     color = cs.onSurfaceVariant,
-                    fontSize = 11.sp,
+                    fontSize = 10.5.sp,
                     fontFamily = FontFamily.Monospace,
-                    lineHeight = 16.sp
+                    lineHeight = 14.5.sp
                 )
             }
         }

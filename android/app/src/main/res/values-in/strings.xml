@@ -136,4 +136,47 @@
     <string name="action_copy">Salin</string>
     <string name="logs_copied">Log disalin ke papan klip</string>
     <string name="logs_empty">Belum ada log terbaru dari daemon.</string>
+
+    <!-- Template Editor Dialog -->
+    <string name="template_editor_create_title">Template Baru</string>
+    <string name="template_editor_edit_title">Edit Template</string>
+    <string name="template_editor_selected_count">%1$d dipilih</string>
+    <string name="template_editor_name_label">Nama template</string>
+    <string name="template_editor_name_hint">Misal: Strict Root &amp; Emulator</string>
+    <string name="template_editor_name_error_reserved">Nama tidak boleh \'default\' atau \'none\'</string>
+    <string name="template_editor_search_hint">Cari aplikasi atau paket…</string>
+    <string name="template_editor_filter_all">Semua (%1$d)</string>
+    <string name="template_editor_filter_selected">Dipilih (%1$d)</string>
+    <string name="template_editor_filter_user">User (%1$d)</string>
+    <string name="template_editor_filter_system">Sistem (%1$d)</string>
+    <string name="template_editor_showing_count">Menampilkan %1$d</string>
+    <string name="template_editor_select_all">Pilih semua</string>
+    <string name="template_editor_deselect_visible">Batal pilih</string>
+    <string name="template_editor_clear">Kosongkan</string>
+    <string name="template_editor_save">Simpan</string>
+    <string name="template_editor_badge_system">SISTEM</string>
+    <string name="template_editor_badge_not_installed">Tidak terinstal</string>
+    <string name="template_editor_empty_search">Tidak ada paket yang cocok</string>
+    <string name="template_editor_empty_selected">Belum ada paket yang dipilih</string>
+    <string name="template_editor_rename_cd">Ubah nama template</string>
+
+    <!-- Template Apply Dialog -->
+    <string name="template_apply_title">Terapkan Template</string>
+    <string name="template_apply_summary">%1$d aktif</string>
+    <string name="template_apply_search_hint">Cari aplikasi atau paket…</string>
+    <string name="template_apply_filter_all">Semua (%1$d)</string>
+    <string name="template_apply_filter_active">Aktif (%1$d)</string>
+    <string name="template_apply_filter_selected">Dipilih (%1$d)</string>
+    <string name="template_apply_filter_user">User (%1$d)</string>
+    <string name="template_apply_filter_system">Sistem (%1$d)</string>
+    <string name="template_apply_showing_count">Menampilkan %1$d</string>
+    <string name="template_apply_select_all">Pilih semua</string>
+    <string name="template_apply_deselect_visible">Batal pilih</string>
+    <string name="template_apply_btn">Terapkan</string>
+    <string name="template_apply_system_warning">%1$d aplikasi sistem dipilih — mengaktifkan template di app sistem berisiko tidak stabil.</string>
+    <string name="template_apply_badge_active">AKTIF</string>
+    <string name="template_apply_badge_new">BARU</string>
+    <string name="template_apply_badge_protected">TERLINDUNGI</string>
+    <string name="template_apply_badge_system">SISTEM</string>
+    <string name="template_apply_empty">Tidak ada aplikasi yang cocok</string>
 </resources>

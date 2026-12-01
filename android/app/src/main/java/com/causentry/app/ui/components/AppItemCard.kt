@@ -3,10 +3,11 @@ package com.causentry.app.ui.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,7 +15,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -38,6 +38,7 @@ import com.causentry.app.data.IconLoader
 import com.causentry.app.model.AppInfo
 import com.causentry.app.ui.theme.LocalCausentryColors
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AppItemCard(
     app: AppInfo,
@@ -58,7 +59,7 @@ fun AppItemCard(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 3.5.dp)
+            .padding(horizontal = 16.dp, vertical = 3.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(cs.surface)
             .border(1.dp, cardBorderColor, RoundedCornerShape(12.dp))
@@ -66,7 +67,7 @@ fun AppItemCard(
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onClick()
             }
-            .padding(horizontal = 12.dp, vertical = 9.dp)
+            .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -76,7 +77,7 @@ fun AppItemCard(
                 packageName = app.packageName,
                 label = app.label,
                 iconLoader = iconLoader,
-                size = 42.dp
+                size = 38.dp
             )
 
             Spacer(modifier = Modifier.width(12.dp))
@@ -85,7 +86,7 @@ fun AppItemCard(
                 Text(
                     text = app.label,
                     color = cs.onSurface,
-                    fontSize = 14.5.sp,
+                    fontSize = 13.5.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -96,40 +97,38 @@ fun AppItemCard(
                 Text(
                     text = app.packageName,
                     color = cs.onSurfaceVariant.copy(alpha = 0.85f),
-                    fontSize = 11.sp,
+                    fontSize = 10.5.sp,
                     fontFamily = FontFamily.Monospace,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
 
-                Row(
-                    modifier = Modifier
-                        .padding(top = 5.dp)
-                        .horizontalScroll(rememberScrollState()),
+                FlowRow(
+                    modifier = Modifier.padding(top = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     if (app.devOff) {
-                        FeatureBadge(text = "DevCloak", color = ext.warning)
+                        FeatureBadge(text = "Dev", color = ext.warning)
+                    }
+                    if (app.mock) {
+                        FeatureBadge(text = "Mock", color = cs.primary)
+                    }
+                    if (app.accOff) {
+                        FeatureBadge(text = "A11y", color = ext.accentOrange)
                     }
                     if (app.isolate) {
                         FeatureBadge(text = "Zygote", color = ext.accentPurple)
                     }
-                    if (app.accOff) {
-                        FeatureBadge(text = "A11yCloak", color = ext.accentOrange)
-                    }
-                    if (app.mock) {
-                        FeatureBadge(text = "MockCloak", color = cs.primary)
-                    }
-                    if (!app.hideTemplate.isNullOrEmpty() && app.hideTemplate.lowercase() != "none") {
+                    if (!app.hideTemplate.isNullOrEmpty() && !app.hideTemplate.equals("none", ignoreCase = true)) {
                         FeatureBadge(
-                            text = app.hideTemplate.uppercase(),
+                            text = app.hideTemplate,
                             color = ext.success,
                             iconRes = R.drawable.ic_shield
                         )
                     }
                     if (!app.isProtected && !app.devOff && !app.mock && !app.isolate && !app.accOff && app.hideTemplate == null) {
-                        FeatureBadge(text = "Unprotected", color = cs.onSurfaceVariant.copy(alpha = 0.6f))
+                        FeatureBadge(text = "Unprotected", color = cs.onSurfaceVariant.copy(alpha = 0.65f))
                     }
                 }
             }
@@ -140,7 +139,7 @@ fun AppItemCard(
                 if (app.isProtected) {
                     Box(
                         modifier = Modifier
-                            .size(24.dp)
+                            .size(22.dp)
                             .clip(CircleShape)
                             .background(ext.success.copy(alpha = 0.14f)),
                         contentAlignment = Alignment.Center
@@ -149,7 +148,7 @@ fun AppItemCard(
                             painter = painterResource(id = R.drawable.ic_shield),
                             contentDescription = "Protected",
                             tint = ext.success,
-                            modifier = Modifier.size(13.dp)
+                            modifier = Modifier.size(12.dp)
                         )
                     }
                     Spacer(modifier = Modifier.width(4.dp))
@@ -195,7 +194,8 @@ private fun FeatureBadge(
             fontSize = 9.sp,
             fontWeight = FontWeight.SemiBold,
             letterSpacing = 0.2.sp,
-            maxLines = 1
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }

@@ -102,7 +102,7 @@ fun TemplateCard(
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 expanded = !expanded
             }
-            .padding(16.dp)
+            .padding(14.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -113,14 +113,14 @@ fun TemplateCard(
                 Text(
                     text = name,
                     color = cs.onSurface,
-                    fontSize = 16.sp,
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.Bold
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = "${packages.size} packages cloaked",
                         color = cs.onSurfaceVariant,
-                        fontSize = 12.sp
+                        fontSize = 11.5.sp
                     )
                     if (packages.isNotEmpty()) {
                         Spacer(modifier = Modifier.width(4.dp))
@@ -137,22 +137,26 @@ fun TemplateCard(
             }
 
             Row(verticalAlignment = Alignment.CenterVertically) {
-                StatusPill(text = "${packages.size} APPS", color = cs.primary)
-                Spacer(modifier = Modifier.width(4.dp))
-                IconButton(onClick = onEdit) {
+                IconButton(
+                    onClick = onEdit,
+                    modifier = Modifier.size(36.dp)
+                ) {
                     Icon(
                         painter = painterResource(id = R.drawable.ic_edit),
                         contentDescription = "Edit template",
                         tint = cs.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(17.dp)
                     )
                 }
-                IconButton(onClick = { showDeleteConfirm = true }) {
+                IconButton(
+                    onClick = { showDeleteConfirm = true },
+                    modifier = Modifier.size(36.dp)
+                ) {
                     Icon(
                         painter = painterResource(id = R.drawable.ic_delete),
                         contentDescription = "Delete template",
                         tint = ext.danger.copy(alpha = 0.85f),
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(17.dp)
                     )
                 }
             }
@@ -164,7 +168,7 @@ fun TemplateCard(
             onClick = onApplyToApps,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(44.dp),
+                .height(42.dp),
             shape = RoundedCornerShape(10.dp),
             border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.5f)),
             colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.primary)

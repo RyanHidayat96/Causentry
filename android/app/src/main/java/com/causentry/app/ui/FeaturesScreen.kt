@@ -1,5 +1,6 @@
 package com.causentry.app.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -26,11 +27,10 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -105,6 +105,13 @@ enum class FeatureFilter {
     DISABLED,
     USER,
     SYSTEM
+}
+
+private fun FeatureCategory.compactTabLabel(): String = when (this) {
+    FeatureCategory.DEV_OPTIONS -> "Dev"
+    FeatureCategory.MOCK_LOCATION -> "Mock"
+    FeatureCategory.ACCESSIBILITY -> "A11y"
+    FeatureCategory.ISOLATION_RASP -> "Zygote"
 }
 
 @Composable
@@ -200,152 +207,116 @@ fun FeaturesScreen(
             .fillMaxSize()
             .background(cs.background)
     ) {
-        // Bar 1: Feature Category Selector Chips (Vector icons, zero emojis)
+        // Bar 1: Full-width 4-Column Category Selector (all 4 visible without horizontal scroll)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp)
-                .horizontalScroll(rememberScrollState()),
+                .padding(horizontal = 16.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             FeatureCategory.entries.forEach { feature ->
                 val isSelected = selectedFeature == feature
                 val color = feature.accentColor()
-                FilterChip(
-                    selected = isSelected,
+                Surface(
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         selectedFeature = feature
                     },
-                    leadingIcon = {
+                    shape = RoundedCornerShape(9.dp),
+                    color = if (isSelected) color.copy(alpha = 0.16f) else ext.surfaceHigh,
+                    border = BorderStroke(
+                        width = 1.dp,
+                        color = if (isSelected) color else ext.border.copy(alpha = 0.7f)
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(34.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 4.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Icon(
                             painter = painterResource(id = feature.iconRes),
                             contentDescription = null,
                             tint = if (isSelected) color else cs.onSurfaceVariant,
-                            modifier = Modifier.size(15.dp)
+                            modifier = Modifier.size(14.dp)
                         )
-                    },
-                    label = {
+                        Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = stringResource(feature.shortRes),
-                            fontSize = 11.5.sp,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                        )
-                    },
-                    shape = RoundedCornerShape(8.dp),
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = color.copy(alpha = 0.16f),
-                        selectedLabelColor = color,
-                        containerColor = cs.surface,
-                        labelColor = cs.onSurfaceVariant
-                    ),
-                    border = FilterChipDefaults.filterChipBorder(
-                        enabled = true,
-                        selected = isSelected,
-                        borderColor = if (isSelected) color else ext.border
-                    )
-                )
-            }
-        }
-
-        // Bar 2: Compact Feature Header + Quick Select
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = stringResource(selectedFeature.titleRes),
-                        color = cs.onBackground,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(selectedAccent.copy(alpha = 0.18f))
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                    ) {
-                        Text(
-                            text = "${draftEnabledPackages.size}/${allApps.size}",
-                            color = selectedAccent,
-                            fontSize = 10.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Monospace
+                            text = feature.compactTabLabel(),
+                            color = if (isSelected) color else cs.onSurfaceVariant,
+                            fontSize = 11.sp,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
-                Text(
-                    text = stringResource(selectedFeature.descRes),
-                    color = cs.onSurfaceVariant,
-                    fontSize = 11.sp,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            Spacer(modifier = Modifier.width(8.dp))
-
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(ext.surfaceHigh)
-                        .border(1.dp, ext.border, RoundedCornerShape(8.dp))
-                        .clickable {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            draftEnabledPackages = draftEnabledPackages + filteredApps.map { it.packageName }
-                        }
-                        .padding(horizontal = 8.dp, vertical = 6.dp)
-                ) {
-                    Text(
-                        text = stringResource(R.string.action_select_all),
-                        color = cs.primary,
-                        fontSize = 10.5.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(ext.surfaceHigh)
-                        .border(1.dp, ext.border, RoundedCornerShape(8.dp))
-                        .clickable {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            draftEnabledPackages = draftEnabledPackages - filteredApps.map { it.packageName }.toSet()
-                        }
-                        .padding(horizontal = 8.dp, vertical = 6.dp)
-                ) {
-                    Text(
-                        text = stringResource(R.string.action_deselect),
-                        color = ext.danger,
-                        fontSize = 10.5.sp,
-                        fontWeight = FontWeight.Medium
-                    )
-                }
             }
         }
 
-        // Bar 3: Compact Search Field
+        // Bar 2: Full-width Feature Title + Description
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = stringResource(selectedFeature.titleRes),
+                    color = cs.onBackground,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(selectedAccent.copy(alpha = 0.16f))
+                        .padding(horizontal = 7.dp, vertical = 2.dp)
+                ) {
+                    Text(
+                        text = "${draftEnabledPackages.size}/${allApps.size}",
+                        color = selectedAccent,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = stringResource(selectedFeature.descRes),
+                color = cs.onSurfaceVariant,
+                fontSize = 11.sp,
+                lineHeight = 14.5.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+
+        // Bar 3: Compact Search Pill
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 2.dp)
+                .padding(horizontal = 16.dp, vertical = 4.dp)
                 .height(40.dp)
                 .clip(RoundedCornerShape(10.dp))
-                .background(cs.surface)
-                .border(1.dp, ext.border, RoundedCornerShape(10.dp))
-                .padding(horizontal = 10.dp),
+                .background(ext.surfaceHigh)
+                .border(1.dp, ext.border.copy(alpha = 0.7f), RoundedCornerShape(10.dp))
+                .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
@@ -359,38 +330,40 @@ fun FeaturesScreen(
                 if (searchQuery.isEmpty()) {
                     Text(
                         text = stringResource(R.string.search_apps_hint),
-                        color = cs.onSurfaceVariant.copy(alpha = 0.65f),
-                        fontSize = 12.sp
+                        color = cs.onSurfaceVariant.copy(alpha = 0.7f),
+                        fontSize = 12.5.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
                 BasicTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
                     singleLine = true,
-                    textStyle = TextStyle(color = cs.onSurface, fontSize = 12.sp),
+                    textStyle = TextStyle(color = cs.onSurface, fontSize = 12.5.sp),
                     cursorBrush = SolidColor(cs.primary),
                     modifier = Modifier.fillMaxWidth()
                 )
             }
             if (searchQuery.isNotEmpty()) {
-                IconButton(onClick = { searchQuery = "" }, modifier = Modifier.size(32.dp)) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_close),
-                        contentDescription = "Clear",
-                        tint = cs.onSurfaceVariant,
-                        modifier = Modifier.size(14.dp)
-                    )
-                }
+                Icon(
+                    painter = painterResource(id = R.drawable.ic_close),
+                    contentDescription = "Clear",
+                    tint = cs.onSurfaceVariant,
+                    modifier = Modifier
+                        .size(16.dp)
+                        .clickable { searchQuery = "" }
+                )
             }
         }
 
-        // Bar 4: Filter Chips
+        // Bar 4: Compact Filter Chips
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 4.dp)
                 .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             FeatureFilterChip(
@@ -416,6 +389,51 @@ fun FeaturesScreen(
             ) { selectedFilter = FeatureFilter.SYSTEM }
         }
 
+        // Bar 5: 1-Line Utility Strip
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = stringResource(R.string.template_apply_showing_count, filteredApps.size),
+                color = cs.onSurfaceVariant,
+                fontSize = 11.sp
+            )
+
+            if (filteredApps.isNotEmpty()) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = stringResource(R.string.action_select_all),
+                        color = cs.primary,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            draftEnabledPackages = draftEnabledPackages + filteredApps.map { it.packageName }
+                        }
+                    )
+                    Text(
+                        text = stringResource(R.string.action_deselect),
+                        color = ext.danger,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            draftEnabledPackages = draftEnabledPackages - filteredApps.map { it.packageName }.toSet()
+                        }
+                    )
+                }
+            }
+        }
+
+        HorizontalDivider(thickness = 0.5.dp, color = ext.border.copy(alpha = 0.7f))
+
         Box(modifier = Modifier.weight(1f)) {
             if (filteredApps.isEmpty()) {
                 Box(
@@ -434,7 +452,7 @@ fun FeaturesScreen(
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(top = 2.dp, bottom = 88.dp)
+                    contentPadding = PaddingValues(bottom = 84.dp)
                 ) {
                     items(items = filteredApps, key = { it.packageName }) { app ->
                         val isEnabled = draftEnabledPackages.contains(app.packageName)
@@ -450,14 +468,14 @@ fun FeaturesScreen(
                                         draftEnabledPackages + app.packageName
                                     }
                                 }
-                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                                .padding(horizontal = 16.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             AppIconItem(
                                 packageName = app.packageName,
                                 label = app.label,
                                 iconLoader = iconLoader,
-                                size = 38.dp
+                                size = 34.dp
                             )
 
                             Spacer(modifier = Modifier.width(12.dp))
@@ -466,7 +484,7 @@ fun FeaturesScreen(
                                 Text(
                                     text = app.label,
                                     color = cs.onBackground,
-                                    fontSize = 14.sp,
+                                    fontSize = 13.5.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -499,6 +517,11 @@ fun FeaturesScreen(
                                 )
                             )
                         }
+                        HorizontalDivider(
+                            thickness = 0.5.dp,
+                            color = ext.border.copy(alpha = 0.35f),
+                            modifier = Modifier.padding(start = 62.dp, end = 16.dp)
+                        )
                     }
                 }
             }
@@ -553,17 +576,18 @@ fun FeaturesScreen(
                             },
                             enabled = isDirty && !isSyncing,
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = selectedAccent,
-                                contentColor = Color.White
+                                containerColor = cs.primary,
+                                contentColor = cs.onPrimary
                             ),
                             shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                            modifier = Modifier.height(36.dp)
                         ) {
                             if (isSyncing) {
                                 CircularProgressIndicator(
                                     modifier = Modifier.size(14.dp),
                                     strokeWidth = 2.dp,
-                                    color = Color.White
+                                    color = cs.onPrimary
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(stringResource(R.string.action_applying), fontSize = 12.sp, fontWeight = FontWeight.Bold)
@@ -587,27 +611,23 @@ private fun FeatureFilterChip(
 ) {
     val cs = MaterialTheme.colorScheme
     val ext = LocalCausentryColors.current
-    FilterChip(
-        selected = selected,
+    Surface(
         onClick = onClick,
-        label = {
-            Text(
-                text = label,
-                fontSize = 11.sp,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-            )
-        },
         shape = RoundedCornerShape(8.dp),
-        colors = FilterChipDefaults.filterChipColors(
-            selectedContainerColor = activeColor.copy(alpha = 0.18f),
-            selectedLabelColor = activeColor,
-            containerColor = cs.surface,
-            labelColor = cs.onSurfaceVariant
-        ),
-        border = FilterChipDefaults.filterChipBorder(
-            enabled = true,
-            selected = selected,
-            borderColor = if (selected) activeColor else ext.border
+        color = if (selected) activeColor.copy(alpha = 0.16f) else ext.surfaceHigh,
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (selected) activeColor else ext.border.copy(alpha = 0.7f)
         )
-    )
+    ) {
+        Text(
+            text = label,
+            fontSize = 11.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            color = if (selected) activeColor else cs.onSurfaceVariant,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.5.dp)
+        )
+    }
 }

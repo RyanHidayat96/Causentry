@@ -136,4 +136,47 @@
     <string name="action_copy">Copy</string>
     <string name="logs_copied">Logs copied to clipboard</string>
     <string name="logs_empty">No recent log events recorded by daemon.</string>
+
+    <!-- Template Editor Dialog -->
+    <string name="template_editor_create_title">New Template</string>
+    <string name="template_editor_edit_title">Edit Template</string>
+    <string name="template_editor_selected_count">%1$d selected</string>
+    <string name="template_editor_name_label">Template name</string>
+    <string name="template_editor_name_hint">e.g. Strict Root &amp; Emulator</string>
+    <string name="template_editor_name_error_reserved">Name cannot be \'default\' or \'none\'</string>
+    <string name="template_editor_search_hint">Search apps or packages…</string>
+    <string name="template_editor_filter_all">All (%1$d)</string>
+    <string name="template_editor_filter_selected">Selected (%1$d)</string>
+    <string name="template_editor_filter_user">User (%1$d)</string>
+    <string name="template_editor_filter_system">System (%1$d)</string>
+    <string name="template_editor_showing_count">Showing %1$d</string>
+    <string name="template_editor_select_all">Select all</string>
+    <string name="template_editor_deselect_visible">Deselect visible</string>
+    <string name="template_editor_clear">Clear</string>
+    <string name="template_editor_save">Save</string>
+    <string name="template_editor_badge_system">SYSTEM</string>
+    <string name="template_editor_badge_not_installed">Not installed</string>
+    <string name="template_editor_empty_search">No matching packages found</string>
+    <string name="template_editor_empty_selected">No packages selected yet</string>
+    <string name="template_editor_rename_cd">Toggle template name</string>
+
+    <!-- Template Apply Dialog -->
+    <string name="template_apply_title">Apply Template</string>
+    <string name="template_apply_summary">%1$d active</string>
+    <string name="template_apply_search_hint">Search apps or packages…</string>
+    <string name="template_apply_filter_all">All (%1$d)</string>
+    <string name="template_apply_filter_active">Active (%1$d)</string>
+    <string name="template_apply_filter_selected">Selected (%1$d)</string>
+    <string name="template_apply_filter_user">User (%1$d)</string>
+    <string name="template_apply_filter_system">System (%1$d)</string>
+    <string name="template_apply_showing_count">Showing %1$d</string>
+    <string name="template_apply_select_all">Select all</string>
+    <string name="template_apply_deselect_visible">Deselect visible</string>
+    <string name="template_apply_btn">Apply</string>
+    <string name="template_apply_system_warning">%1$d system app(s) selected — cloaking system apps may cause instability.</string>
+    <string name="template_apply_badge_active">ACTIVE</string>
+    <string name="template_apply_badge_new">NEW</string>
+    <string name="template_apply_badge_protected">PROTECTED</string>
+    <string name="template_apply_badge_system">SYSTEM</string>
+    <string name="template_apply_empty">No applications match current filters</string>
 </resources>

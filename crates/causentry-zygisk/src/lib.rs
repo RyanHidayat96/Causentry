@@ -27,9 +27,30 @@ use causentry_proto::TargetProcess;
 use jni_sys::{JNI_OK, JNI_VERSION_1_6, JNIEnv, JavaVM, jstring};
 #[cfg(target_os = "android")]
 use zygisk_abi::{
-    ApiTable, AppSpecializeArgs, ModuleAbi, OPTION_DLCLOSE_MODULE_LIBRARY, ServerSpecializeArgs,
-    ZYGISK_API_VERSION,
+    ApiTable, AppSpecializeArgs, ModuleAbi, OPTION_DLCLOSE_MODULE_LIBRARY,
+    OPTION_FORCE_DENYLIST_UNMOUNT, ServerSpecializeArgs, ZYGISK_API_VERSION,
 };
+
+/// Extracts `isolateUids` array from compiled `cloak.json` without pulling JSON crate overhead
+/// into the Zygisk shared library.
+pub fn parse_isolate_uids(json: &str) -> Vec<i32> {
+    let Some(key_pos) = json.find("\"isolateUids\"") else {
+        return Vec::new();
+    };
+    let rest = &json[key_pos + "\"isolateUids\"".len()..];
+    let Some(start) = rest.find('[') else {
+        return Vec::new();
+    };
+    let after_open = &rest[start + 1..];
+    let Some(end) = after_open.find(']') else {
+        return Vec::new();
+    };
+    after_open[..end]
+        .split(',')
+        .filter_map(|item| item.trim().parse::<i32>().ok())
+        .filter(|&uid| uid >= 10_000)
+        .collect()
+}
 
 #[cfg(target_os = "android")]
 pub static G_VM: AtomicPtr<c_void> = AtomicPtr::new(ptr::null_mut());
@@ -68,7 +89,20 @@ fn abi_dir() -> &'static str {
     {
         "armeabi-v7a"
     }
-    #[cfg(not(any(target_arch = "aarch64", target_arch = "arm")))]
+    #[cfg(target_arch = "x86_64")]
+    {
+        "x86_64"
+    }
+    #[cfg(target_arch = "x86")]
+    {
+        "x86"
+    }
+    #[cfg(not(any(
+        target_arch = "aarch64",
+        target_arch = "arm",
+        target_arch = "x86_64",
+        target_arch = "x86"
+    )))]
     {
         "unknown"
     }
@@ -265,7 +299,15 @@ extern "C" fn on_pre_app_specialize(_impl: *mut c_void, args: *mut AppSpecialize
     G_TARGET.store(target as i32, Ordering::Release);
     let api = G_API.load(Ordering::Acquire);
     if target == TargetProcess::None {
+        let uid = if !args.is_null() && unsafe { !(*args).uid.is_null() } {
+            unsafe { *(*args).uid }
+        } else {
+            -1
+        };
         if !api.is_null() {
+            if uid >= 10_000 && companion::should_force_unmount(api, uid) {
+                unsafe { (*api).set_option(OPTION_FORCE_DENYLIST_UNMOUNT) };
+            }
             unsafe { (*api).set_option(OPTION_DLCLOSE_MODULE_LIBRARY) };
         }
         return;
@@ -352,4 +394,25 @@ pub extern "C" fn zygisk_module_entry(table: *mut ApiTable, env: *mut JNIEnv) {
 #[unsafe(no_mangle)]
 pub extern "C" fn zygisk_companion_entry(client: c_int) {
     companion::handle_companion_request(client);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_isolate_uids;
+
+    #[test]
+    fn parses_isolate_uids_array() {
+        let sample = r#"{"targets":["a"],"isolateUids":[10054, 10120],"appZygote":["a"]}"#;
+        assert_eq!(parse_isolate_uids(sample), vec![10054, 10120]);
+    }
+
+    #[test]
+    fn parses_empty_or_missing_isolate_uids_and_filters_system_uids() {
+        assert_eq!(parse_isolate_uids(r#"{"isolateUids":[]}"#), Vec::<i32>::new());
+        assert_eq!(parse_isolate_uids(r#"{"targets":[]}"#), Vec::<i32>::new());
+        assert_eq!(
+            parse_isolate_uids(r#"{"isolateUids":[1000, 9999, 10000, 10054]}"#),
+            vec![10000, 10054]
+        );
+    }
 }

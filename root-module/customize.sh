@@ -57,7 +57,17 @@ if [ -f "$MODDIR/payload/Causentry.apk" ]; then
     if cp -f "$DIR/Causentry.apk" "$TMP_APK" 2>/dev/null; then
       chmod 644 "$TMP_APK" 2>/dev/null
       chcon u:object_r:shell_data_file:s0 "$TMP_APK" 2>/dev/null
-      if cmd package install -r "$TMP_APK" >/dev/null 2>&1 || pm install -r "$TMP_APK" >/dev/null 2>&1; then
+      UI_OK=0
+      if cmd package install -r -d "$TMP_APK" >/dev/null 2>&1 || pm install -r -d "$TMP_APK" >/dev/null 2>&1; then
+        UI_OK=1
+      elif cmd package path com.causentry.app >/dev/null 2>&1 || pm path com.causentry.app >/dev/null 2>&1; then
+        ui_print "- Replacing Control UI APK cleanly (version downgrade safe)"
+        cmd package uninstall com.causentry.app >/dev/null 2>&1 || pm uninstall com.causentry.app >/dev/null 2>&1
+        if cmd package install "$TMP_APK" >/dev/null 2>&1 || pm install "$TMP_APK" >/dev/null 2>&1; then
+          UI_OK=1
+        fi
+      fi
+      if [ "$UI_OK" -eq 1 ]; then
         sha256sum "$DIR/Causentry.apk" 2>/dev/null | cut -d' ' -f1 > "$DIR/.uiapk.fingerprint" 2>/dev/null
         pm grant com.causentry.app android.permission.READ_LOGS >/dev/null 2>&1
         ui_print "- Control UI APK installed/updated"

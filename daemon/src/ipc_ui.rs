@@ -20,8 +20,9 @@ use crate::ipc_zygisk::ZygiskHub;
 use crate::packages::{control_app_uid, read_package_uids, CONTROL_APP_PKG};
 use crate::ringlog::RingLog;
 use crate::system::{
-    apply_boot_props, apply_susfs, clear_verdict_cache,
-    force_stop_package, settings_get, susfs_variant, CONFIG_PATH, CTL_SOCK_PATH,
+    apply_boot_props, apply_susfs, clear_verdict_cache, find_resetprop,
+    force_stop_package, legacy_su_paths, selinux_mode, settings_get, susfs_variant,
+    CONFIG_PATH, CTL_SOCK_PATH,
 };
 
 pub struct DaemonState {
@@ -75,6 +76,9 @@ pub struct RpcStatusResponse {
     root_provider: String,
     ts: u64,
     susfs: String,
+    selinux: String,
+    resetprop_available: bool,
+    legacy_su_paths: Vec<String>,
     zygisk: String,
     cloak_ready: bool,
     pkg_hook_count: u32,
@@ -133,6 +137,9 @@ pub fn build_status_response(state: &DaemonState, ok: bool, error: Option<String
         root_provider: state.root_provider.clone(),
         ts: now_ts,
         susfs: susfs_variant(),
+        selinux: selinux_mode(),
+        resetprop_available: find_resetprop().is_some(),
+        legacy_su_paths: legacy_su_paths(),
         zygisk: zygisk_status,
         cloak_ready,
         pkg_hook_count: t.pkg_hook_count,

@@ -20,6 +20,7 @@ pub enum TargetProcess {
     MediaGoogle = 1,
     Settings = 2,
     SystemServer = 3,
+    CheckUnmount = 4,
 }
 
 /// Wire-level handshake sent over the Zygisk Companion Unix socket.
@@ -82,5 +83,6 @@ mod tests {
     fn companion_handshake_abi_size() {
         assert_eq!(std::mem::size_of::<CompanionHandshake>(), 8);
         assert_eq!(TargetProcess::SystemServer as i32, 3);
+        assert_eq!(TargetProcess::CheckUnmount as i32, 4);
     }
 }

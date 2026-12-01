@@ -170,6 +170,8 @@ pub struct CompiledPolicy {
     pub hidden_by_target: BTreeMap<String, Vec<String>>,
     pub hidden_uids_by_target: BTreeMap<String, Vec<u32>>,
     pub app_zygote: Vec<String>,
+    #[serde(default)]
+    pub isolate_uids: Vec<u32>,
     pub developer_options_uids: Vec<u32>,
     pub accessibility_uids: Vec<u32>,
     pub mock_location_uids: Vec<u32>,
@@ -352,6 +354,7 @@ impl Config {
         let mut hidden_by_target = BTreeMap::new();
         let mut hidden_uids_by_target = BTreeMap::new();
         let mut app_zygote = Vec::new();
+        let mut isolate_uids = Vec::new();
         let mut dev_uids = Vec::new();
         let mut acc_uids = Vec::new();
         let mut mock_uids = Vec::new();
@@ -410,6 +413,7 @@ impl Config {
 
             if app_cfg.isolate {
                 app_zygote.push(pkg.clone());
+                isolate_uids.push(app_id);
             }
             if app_cfg.dev_off {
                 dev_uids.push(app_id);
@@ -451,6 +455,7 @@ impl Config {
             hidden_by_target,
             hidden_uids_by_target,
             app_zygote,
+            isolate_uids,
             developer_options_uids: dev_uids,
             accessibility_uids: acc_uids,
             mock_location_uids: mock_uids,
@@ -533,5 +538,39 @@ mod tests {
         cfg.sanitize();
         assert!(cfg.targets.contains(&"com.example.bank".to_string()));
         assert!(cfg.apps.contains_key("com.example.bank"));
+    }
+
+    #[test]
+    fn compiles_isolate_uids_only_for_isolated_apps() {
+        let mut cfg = Config::default();
+        cfg.apps.insert(
+            "com.bank.isolated".into(),
+            PerAppConfig {
+                dev_off: true,
+                mock: true,
+                isolate: true,
+                acc_off: true,
+                hide_template: None,
+            },
+        );
+        cfg.apps.insert(
+            "com.app.normal".into(),
+            PerAppConfig {
+                dev_off: true,
+                mock: false,
+                isolate: false,
+                acc_off: false,
+                hide_template: None,
+            },
+        );
+        cfg.sanitize();
+
+        let mut uids = BTreeMap::new();
+        uids.insert("com.bank.isolated".into(), 110_054);
+        uids.insert("com.app.normal".into(), 10_055);
+
+        let policy = cfg.compile_policy(&uids, 1);
+        assert_eq!(policy.app_zygote, vec!["com.bank.isolated".to_string()]);
+        assert_eq!(policy.isolate_uids, vec![10_054]);
     }
 }

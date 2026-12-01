@@ -140,7 +140,7 @@ pub fn inspect_backup_json(raw_json: String) -> Result<String, String> {
         }
 
         let format_label = if root.contains_key("templates") {
-            "HMA-OSS"
+            "Legacy JSON"
         } else {
             "Direct Config"
         };
@@ -167,8 +167,31 @@ pub fn inspect_backup_json(raw_json: String) -> Result<String, String> {
     }
 
     Ok(make_error(
-        "Unrecognized backup format. File must be a Causentry or HMA-OSS JSON backup.",
+        "Unrecognized backup format. File must be a valid Causentry JSON backup.",
     ))
+}
+
+fn union_strings(first: Vec<String>, second: Vec<String>) -> Vec<String> {
+    let mut seen = HashSet::new();
+    let mut merged = Vec::new();
+    for item in first.into_iter().chain(second) {
+        if !item.is_empty() && seen.insert(item.clone()) {
+            merged.push(item);
+        }
+    }
+    merged
+}
+
+fn value_string_list(val: &Value) -> Vec<String> {
+    val.as_array()
+        .map(|arr| {
+            arr.iter()
+                .filter_map(Value::as_str)
+                .filter(|s| !s.is_empty())
+                .map(ToString::to_string)
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 fn merge_string_list(
@@ -278,7 +301,11 @@ pub fn merge_backup_config_json(
     if let Some(imp_apps) = opt_obj(&imported, "apps") {
         for (pkg, entry) in imp_apps {
             if let Some(raw_obj) = entry.as_object() {
-                let prev = opt_obj(cur_apps, pkg);
+                let prev = if replace_all {
+                    None
+                } else {
+                    opt_obj(cur_apps, pkg)
+                };
                 apps_map.insert(pkg.clone(), merge_app_entry(raw_obj, prev));
             }
         }
@@ -290,7 +317,7 @@ pub fn merge_backup_config_json(
     if !replace_all {
         for (name, arr) in cur_tpls {
             if arr.is_array() {
-                tpls_map.insert(name.clone(), arr.clone());
+                tpls_map.insert(name.clone(), list_to_val(value_string_list(arr)));
             }
         }
     }
@@ -298,14 +325,17 @@ pub fn merge_backup_config_json(
         opt_obj(&imported, "hideTemplates").or_else(|| opt_obj(&imported, "templates"))
     {
         for (name, arr) in imp_tpls {
-            tpls_map.insert(
-                name.clone(),
-                if arr.is_array() {
-                    arr.clone()
-                } else {
-                    Value::Array(Vec::new())
-                },
-            );
+            let imp_pkgs = value_string_list(arr);
+            let merged_pkgs = if replace_all {
+                imp_pkgs
+            } else {
+                let existing = tpls_map
+                    .get(name)
+                    .map(value_string_list)
+                    .unwrap_or_default();
+                union_strings(existing, imp_pkgs)
+            };
+            tpls_map.insert(name.clone(), list_to_val(merged_pkgs));
         }
     }
     out.insert("hideTemplates".into(), Value::Object(tpls_map));
@@ -358,17 +388,54 @@ pub fn merge_backup_config_json(
 
     out.insert(
         "cloakPackages".into(),
-        if imported.contains_key("cloakPackages") {
-            list_to_val(opt_string_list(&imported, "cloakPackages"))
-        } else {
-            list_to_val(opt_string_list(&current, "cloakPackages"))
-        },
+        merge_string_list(
+            opt_string_list(&current, "cloakPackages"),
+            &imported,
+            "cloakPackages",
+            replace_all,
+        ),
     );
 
-    let storage_val = if let Some(s) = opt_obj(&imported, "storageRules") {
-        Value::Object(s.clone())
-    } else if let Some(s) = opt_obj(&current, "storageRules") {
-        Value::Object(s.clone())
+    let storage_val = if let Some(imp_s) = opt_obj(&imported, "storageRules") {
+        let mut s = Map::new();
+        if replace_all {
+            s.insert(
+                "hiddenRootEntryNames".into(),
+                list_to_val(opt_string_list(imp_s, "hiddenRootEntryNames")),
+            );
+            s.insert(
+                "hiddenRelativePaths".into(),
+                list_to_val(opt_string_list(imp_s, "hiddenRelativePaths")),
+            );
+        } else {
+            let cur_s = opt_obj(&current, "storageRules").unwrap_or(&empty);
+            s.insert(
+                "hiddenRootEntryNames".into(),
+                list_to_val(union_strings(
+                    opt_string_list(cur_s, "hiddenRootEntryNames"),
+                    opt_string_list(imp_s, "hiddenRootEntryNames"),
+                )),
+            );
+            s.insert(
+                "hiddenRelativePaths".into(),
+                list_to_val(union_strings(
+                    opt_string_list(cur_s, "hiddenRelativePaths"),
+                    opt_string_list(imp_s, "hiddenRelativePaths"),
+                )),
+            );
+        }
+        Value::Object(s)
+    } else if let Some(cur_s) = opt_obj(&current, "storageRules") {
+        let mut s = Map::new();
+        s.insert(
+            "hiddenRootEntryNames".into(),
+            list_to_val(opt_string_list(cur_s, "hiddenRootEntryNames")),
+        );
+        s.insert(
+            "hiddenRelativePaths".into(),
+            list_to_val(opt_string_list(cur_s, "hiddenRelativePaths")),
+        );
+        Value::Object(s)
     } else {
         let mut s = Map::new();
         s.insert("hiddenRootEntryNames".into(), Value::Array(Vec::new()));
@@ -434,7 +501,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn inspects_v2_and_hma_and_merges_safely() {
+    fn inspects_v2_and_legacy_without_third_party_branding() {
         let v2 = inspect_backup_json(
             "\u{FEFF}{\"format\":\"causentry_backup\",\"version\":2,\"config\":{\"targets\":[\"com.gojek.app\"],\"systemCloak\":true,\"hideMode\":\"cloak\"}}"
                 .to_string(),
@@ -443,20 +510,90 @@ mod tests {
         assert!(v2.contains("\"ok\":true"));
         assert!(v2.contains("\"format\":\"Causentry v2\""));
 
-        let hma = inspect_backup_json(
+        let legacy = inspect_backup_json(
             "{\"targets\":[\"com.a\"],\"templates\":{\"t\":[\"com.root\"]}}".to_string(),
         )
         .unwrap();
-        assert!(hma.contains("\"format\":\"HMA-OSS\""));
-        assert!(hma.contains("\"hideTemplates\""));
+        assert!(legacy.contains("\"format\":\"Legacy JSON\""));
+        assert!(legacy.contains("\"hideTemplates\""));
+        assert!(!legacy.contains("HMA-OSS"));
 
-        let merged = merge_backup_config_json(
-            "{\"targets\":[\"com.a\"],\"systemCloak\":true,\"hideMode\":\"cloak\",\"cloakPackages\":[\"com.root\"]}".to_string(),
-            "{\"targets\":[\"com.b\"]}".to_string(),
-            false,
-        )
-        .unwrap();
-        assert!(merged.contains("\"systemCloak\":true"));
-        assert!(merged.contains("\"com.a\",\"com.b\""));
+        let err = inspect_backup_json("{\"foo\":1}".to_string()).unwrap();
+        assert!(err.contains("\"ok\":false"));
+        assert!(!err.contains("HMA-OSS"));
+    }
+
+    #[test]
+    fn merge_mode_unions_templates_cloak_and_storage_rules() {
+        let cur = serde_json::json!({
+            "targets": ["com.a"],
+            "apps": { "com.a": { "devOff": true, "mock": false, "isolate": false, "accOff": false, "hideTemplate": "Strict" } },
+            "hideTemplates": { "Strict": ["com.root.a"] },
+            "cloakPackages": ["com.root.a"],
+            "storageRules": {
+                "hiddenRootEntryNames": ["Magisk"],
+                "hiddenRelativePaths": ["Download/Magisk.zip"]
+            },
+            "systemCloak": true,
+            "hideMode": "cloak"
+        })
+        .to_string();
+
+        let imp = serde_json::json!({
+            "targets": ["com.b"],
+            "hideTemplates": { "Strict": ["com.root.b"] },
+            "cloakPackages": ["com.root.b"],
+            "storageRules": {
+                "hiddenRootEntryNames": ["Causentry"],
+                "hiddenRelativePaths": ["Download/Zygisk.zip"]
+            }
+        })
+        .to_string();
+
+        let merged_str = merge_backup_config_json(cur, imp, false).unwrap();
+        let merged: Value = serde_json::from_str(&merged_str).unwrap();
+
+        assert_eq!(
+            merged["targets"],
+            serde_json::json!(["com.a", "com.b"])
+        );
+        assert_eq!(
+            merged["hideTemplates"]["Strict"],
+            serde_json::json!(["com.root.a", "com.root.b"])
+        );
+        assert_eq!(
+            merged["cloakPackages"],
+            serde_json::json!(["com.root.a", "com.root.b"])
+        );
+        assert_eq!(
+            merged["storageRules"]["hiddenRootEntryNames"],
+            serde_json::json!(["Magisk", "Causentry"])
+        );
+        assert_eq!(
+            merged["storageRules"]["hiddenRelativePaths"],
+            serde_json::json!(["Download/Magisk.zip", "Download/Zygisk.zip"])
+        );
+    }
+
+    #[test]
+    fn replace_all_does_not_leak_previous_app_template() {
+        let cur = serde_json::json!({
+            "targets": ["com.a"],
+            "apps": { "com.a": { "devOff": true, "mock": true, "isolate": true, "accOff": true, "hideTemplate": "OldTpl" } }
+        })
+        .to_string();
+
+        let imp = serde_json::json!({
+            "targets": ["com.a"],
+            "apps": { "com.a": { "devOff": true, "mock": false, "isolate": false, "accOff": false } }
+        })
+        .to_string();
+
+        let replaced_str = merge_backup_config_json(cur, imp, true).unwrap();
+        let replaced: Value = serde_json::from_str(&replaced_str).unwrap();
+        let app = &replaced["apps"]["com.a"];
+        assert!(app.get("hideTemplate").is_none());
+        assert_eq!(app["mock"], Value::Bool(false));
+        assert_eq!(app["isolate"], Value::Bool(false));
     }
 }

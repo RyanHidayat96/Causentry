@@ -42,7 +42,7 @@ fun FilterChipRow(
     LazyRow(
         modifier = modifier,
         contentPadding = PaddingValues(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         item {
@@ -104,30 +104,34 @@ private fun FilterChipItem(
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onClick()
             }
-            .padding(horizontal = 10.dp, vertical = 7.dp),
+            .padding(horizontal = 8.dp, vertical = 5.5.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
             text = label,
-            fontSize = 12.sp,
+            fontSize = 11.sp,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            color = textCol
+            color = textCol,
+            maxLines = 1,
+            softWrap = false
         )
 
         if (count > 0) {
-            Spacer(modifier = Modifier.width(6.dp))
+            Spacer(modifier = Modifier.width(4.dp))
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(4.dp))
                     .background(if (selected) cs.primary.copy(alpha = 0.22f) else ext.surfaceHigh)
-                    .padding(horizontal = 5.dp, vertical = 1.dp)
+                    .padding(horizontal = 4.dp, vertical = 1.dp)
             ) {
                 Text(
                     text = "$count",
-                    fontSize = 10.sp,
+                    fontSize = 9.5.sp,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold,
-                    color = if (selected) cs.primary else cs.onSurfaceVariant
+                    color = if (selected) cs.primary else cs.onSurfaceVariant,
+                    maxLines = 1,
+                    softWrap = false
                 )
             }
         }

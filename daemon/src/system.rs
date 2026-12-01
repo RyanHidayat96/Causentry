@@ -78,11 +78,36 @@ pub fn find_resetprop() -> Option<PathBuf> {
     find_binary(
         &[
             "/data/adb/ksu/bin/resetprop",
+            "/apex/com.android.runtime/bin/resetprop",
+            "/debug_ramdisk/resetprop",
             "/data/adb/magisk/resetprop",
             "/data/adb/ap/bin/resetprop",
         ],
         "resetprop",
     )
+}
+
+pub fn parse_selinux_enforce(raw: &str) -> String {
+    match raw.trim() {
+        "1" => "Enforcing".to_string(),
+        "0" => "Permissive".to_string(),
+        _ => "unknown".to_string(),
+    }
+}
+
+pub fn selinux_mode() -> String {
+    let Ok(raw) = fs::read_to_string("/sys/fs/selinux/enforce") else {
+        return "unknown".to_string();
+    };
+    parse_selinux_enforce(&raw)
+}
+
+pub fn legacy_su_paths() -> Vec<String> {
+    ["/system/bin/su", "/system/xbin/su", "/system/bin/su.mumu.bak", "/sbin/su"]
+        .iter()
+        .filter(|p| fs::symlink_metadata(p).is_ok())
+        .map(|p| (*p).to_string())
+        .collect()
 }
 
 pub fn find_susfs() -> Option<PathBuf> {
@@ -331,4 +356,17 @@ pub fn grant_read_logs() {
             "android.permission.READ_LOGS",
         ])
         .status();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_selinux_enforce;
+
+    #[test]
+    fn parses_selinux_enforce_values() {
+        assert_eq!(parse_selinux_enforce("1\n"), "Enforcing");
+        assert_eq!(parse_selinux_enforce("0\n"), "Permissive");
+        assert_eq!(parse_selinux_enforce(""), "unknown");
+        assert_eq!(parse_selinux_enforce("2"), "unknown");
+    }
 }
