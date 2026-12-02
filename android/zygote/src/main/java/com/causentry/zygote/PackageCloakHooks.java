@@ -104,6 +104,7 @@ final class PackageCloakHooks {
                     "getInstalledApplications", PackageCloakHooks::filterIntentResult);
             installed += hookAfter("com.android.server.pm.ComputerEngine",
                     "getAllPackages", PackageCloakHooks::filterIntentResult);
+            installed += PermissionCloakHooks.install(systemServerLoader);
 
             result.pkgHooks = installed;
             result.appZygoteHooks = AppZygoteHooks.install(systemServerLoader)

@@ -343,8 +343,11 @@ fn handle_request(state: &DaemonState, req: UiRequest) -> RpcStatusResponse {
             build_status_response(state, true, None)
         }
         "apply" => {
-            let susfs_on = state.config.lock().unwrap().susfs;
-            apply_boot_props(&state.log);
+            let (susfs_on, auto_dev_off) = {
+                let cfg = state.config.lock().unwrap();
+                (cfg.susfs, cfg.auto_dev_off)
+            };
+            apply_boot_props(&state.log, auto_dev_off);
             apply_susfs(susfs_on, &state.log);
             push_policy(state);
             build_status_response(state, true, None)

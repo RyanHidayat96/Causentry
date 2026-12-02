@@ -145,7 +145,31 @@ pub fn getprop(name: &str) -> String {
     String::from_utf8_lossy(&out.stdout).trim().to_string()
 }
 
-pub fn apply_boot_props(log: &RingLog) {
+pub fn sanitize_usb_config(raw: &str) -> Option<String> {
+    let mut had_adb = false;
+    let mut kept = Vec::new();
+    for token in raw.split(',') {
+        let trimmed = token.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        if trimmed.eq_ignore_ascii_case("adb") {
+            had_adb = true;
+        } else {
+            kept.push(trimmed);
+        }
+    }
+    if !had_adb {
+        return None;
+    }
+    if kept.is_empty() {
+        Some("mtp".to_string())
+    } else {
+        Some(kept.join(","))
+    }
+}
+
+pub fn apply_boot_props(log: &RingLog, hide_usb_adb: bool) {
     let Some(rp) = find_resetprop() else {
         return;
     };
@@ -162,6 +186,22 @@ pub fn apply_boot_props(log: &RingLog) {
         let cur = getprop(k);
         if cur != v {
             let _ = Command::new(&rp).args(["-n", k, v]).status();
+        }
+    }
+
+    if hide_usb_adb {
+        let cur_usb = getprop("persist.sys.usb.config");
+        if let Some(clean_usb) = sanitize_usb_config(&cur_usb) {
+            if matches!(
+                Command::new(&rp)
+                    .args(["-n", "persist.sys.usb.config", &clean_usb])
+                    .status(),
+                Ok(s) if s.success()
+            ) {
+                log.info(&format!(
+                    "boot prop: sanitized persist.sys.usb.config ({cur_usb} -> {clean_usb})"
+                ));
+            }
         }
     }
 
@@ -358,9 +398,182 @@ pub fn grant_read_logs() {
         .status();
 }
 
+#[cfg(target_os = "android")]
+mod usb_watch_ffi {
+    #[repr(C)]
+    pub struct PropInfo {
+        _private: [u8; 0],
+    }
+
+    pub type ReadCallback = unsafe extern "C" fn(
+        cookie: *mut libc::c_void,
+        name: *const libc::c_char,
+        value: *const libc::c_char,
+        serial: u32,
+    );
+
+    unsafe extern "C" {
+        pub fn __system_property_find(name: *const libc::c_char) -> *const PropInfo;
+        pub fn __system_property_read_callback(
+            pi: *const PropInfo,
+            callback: ReadCallback,
+            cookie: *mut libc::c_void,
+        );
+        pub fn __system_property_wait(
+            pi: *const PropInfo,
+            old_serial: u32,
+            new_serial_ptr: *mut u32,
+            relative_timeout: *const libc::timespec,
+        ) -> u8;
+    }
+}
+
+#[cfg(target_os = "android")]
+pub fn start_usb_prop_watcher(
+    log: std::sync::Arc<RingLog>,
+    is_enabled: impl Fn() -> bool + Send + 'static,
+) {
+    use std::ffi::{CStr, CString};
+    use std::ptr;
+    use std::time::Duration;
+
+    struct PropSnapshot {
+        value: String,
+        serial: u32,
+    }
+
+    unsafe extern "C" fn on_prop_read(
+        cookie: *mut libc::c_void,
+        _name: *const libc::c_char,
+        value: *const libc::c_char,
+        serial: u32,
+    ) {
+        if cookie.is_null() {
+            return;
+        }
+        let out = unsafe { &mut *(cookie as *mut PropSnapshot) };
+        out.serial = serial;
+        out.value = if value.is_null() {
+            String::new()
+        } else {
+            unsafe { CStr::from_ptr(value) }
+                .to_string_lossy()
+                .into_owned()
+        };
+    }
+
+    unsafe fn read_prop(pi: *const usb_watch_ffi::PropInfo) -> PropSnapshot {
+        let mut snap = PropSnapshot {
+            value: String::new(),
+            serial: 0,
+        };
+        if !pi.is_null() {
+            unsafe {
+                usb_watch_ffi::__system_property_read_callback(
+                    pi,
+                    on_prop_read,
+                    &mut snap as *mut PropSnapshot as *mut libc::c_void,
+                );
+            }
+        }
+        snap
+    }
+
+    let _ = std::thread::Builder::new()
+        .name("usb-prop-watch".to_string())
+        .spawn(move || {
+            let prop_name = CString::new("persist.sys.usb.config").unwrap();
+            let mut area_serial: u32 = 0;
+            let mut pi = loop {
+                let found = unsafe { usb_watch_ffi::__system_property_find(prop_name.as_ptr()) };
+                if !found.is_null() {
+                    break found;
+                }
+                let mut next_area: u32 = area_serial;
+                let ok = unsafe {
+                    usb_watch_ffi::__system_property_wait(
+                        ptr::null(),
+                        area_serial,
+                        &mut next_area,
+                        ptr::null(),
+                    )
+                };
+                if ok == 0 {
+                    std::thread::sleep(Duration::from_secs(1));
+                } else {
+                    area_serial = next_area;
+                }
+            };
+
+            let mut cur = unsafe { read_prop(pi) };
+            log.info("usb prop watcher active (Bionic futex, 0% polling)");
+
+            loop {
+                if is_enabled()
+                    && sanitize_usb_config(&cur.value).is_some()
+                    && let Some(rp) = find_resetprop()
+                {
+                    // Let UsbDeviceManager finish its HAL/ADB transition before clearing persist prop.
+                    std::thread::sleep(Duration::from_millis(300));
+                    let latest_pi =
+                        unsafe { usb_watch_ffi::__system_property_find(prop_name.as_ptr()) };
+                    if !latest_pi.is_null() {
+                        pi = latest_pi;
+                    }
+                    let latest = unsafe { read_prop(pi) };
+                    if let Some(clean_now) = sanitize_usb_config(&latest.value)
+                        && matches!(
+                            Command::new(&rp)
+                                .args(["-n", "persist.sys.usb.config", &clean_now])
+                                .status(),
+                            Ok(s) if s.success()
+                        )
+                    {
+                        log.info(&format!(
+                            "usb prop watcher: sanitized persist.sys.usb.config ({} -> {clean_now})",
+                            latest.value
+                        ));
+                    }
+                    let refreshed =
+                        unsafe { usb_watch_ffi::__system_property_find(prop_name.as_ptr()) };
+                    if !refreshed.is_null() {
+                        pi = refreshed;
+                    }
+                    cur = unsafe { read_prop(pi) };
+                }
+
+                let mut next_serial: u32 = cur.serial;
+                let ok = unsafe {
+                    usb_watch_ffi::__system_property_wait(
+                        pi,
+                        cur.serial,
+                        &mut next_serial,
+                        ptr::null(),
+                    )
+                };
+                if ok == 0 {
+                    std::thread::sleep(Duration::from_secs(1));
+                }
+                let updated_pi =
+                    unsafe { usb_watch_ffi::__system_property_find(prop_name.as_ptr()) };
+                if !updated_pi.is_null() {
+                    pi = updated_pi;
+                }
+                cur = unsafe { read_prop(pi) };
+            }
+        });
+}
+
+#[cfg(not(target_os = "android"))]
+pub fn start_usb_prop_watcher(
+    _log: std::sync::Arc<RingLog>,
+    _is_enabled: impl Fn() -> bool + Send + 'static,
+) {
+}
+
 #[cfg(test)]
 mod tests {
-    use super::parse_selinux_enforce;
+    use super::{parse_selinux_enforce, sanitize_usb_config};
 
     #[test]
     fn parses_selinux_enforce_values() {
@@ -368,5 +581,17 @@ mod tests {
         assert_eq!(parse_selinux_enforce("0\n"), "Permissive");
         assert_eq!(parse_selinux_enforce(""), "unknown");
         assert_eq!(parse_selinux_enforce("2"), "unknown");
+    }
+
+    #[test]
+    fn sanitizes_persist_usb_config_adb() {
+        assert_eq!(sanitize_usb_config("adb").as_deref(), Some("mtp"));
+        assert_eq!(sanitize_usb_config("ADB").as_deref(), Some("mtp"));
+        assert_eq!(sanitize_usb_config("mtp,adb").as_deref(), Some("mtp"));
+        assert_eq!(sanitize_usb_config("adb,mtp").as_deref(), Some("mtp"));
+        assert_eq!(sanitize_usb_config("ptp,adb").as_deref(), Some("ptp"));
+        assert_eq!(sanitize_usb_config("mtp"), None);
+        assert_eq!(sanitize_usb_config("none"), None);
+        assert_eq!(sanitize_usb_config(""), None);
     }
 }

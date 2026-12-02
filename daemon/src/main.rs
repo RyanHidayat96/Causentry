@@ -15,8 +15,8 @@ mod unix_main {
     use causentryd::packages::read_package_uids;
     use causentryd::ringlog::RingLog;
     use causentryd::system::{
-        apply_boot_props, apply_susfs, ensure_runtime_dirs, grant_read_logs, CONFIG_PATH,
-        CTL_SOCK_PATH, DATA_DIR, LOG_PATH,
+        apply_boot_props, apply_susfs, ensure_runtime_dirs, grant_read_logs,
+        start_usb_prop_watcher, CONFIG_PATH, CTL_SOCK_PATH, DATA_DIR, LOG_PATH,
     };
     use causentryd::version_line;
 
@@ -45,7 +45,7 @@ mod unix_main {
 
         log.info(&format!("{} starting (pid={})", version_line(), std::process::id()));
 
-        apply_boot_props(&log);
+        apply_boot_props(&log, cfg.auto_dev_off);
         apply_susfs(cfg.susfs, &log);
         grant_read_logs();
 
@@ -65,6 +65,10 @@ mod unix_main {
 
         start_zygisk_server(hub, Arc::clone(&log));
         start_ui_rpc_servers(Arc::clone(&state));
+        let watch_state = Arc::clone(&state);
+        start_usb_prop_watcher(Arc::clone(&log), move || {
+            watch_state.config.lock().map(|c| c.auto_dev_off).unwrap_or(false)
+        });
 
         log.info("daemon ready (event-driven, 0% idle polling)");
 
@@ -95,7 +99,7 @@ mod unix_main {
                     ensure_runtime_dirs();
                     let log = RingLog::new(LOG_PATH.into());
                     let cfg = Config::load_or_default(Path::new(CONFIG_PATH));
-                    apply_boot_props(&log);
+                    apply_boot_props(&log, cfg.auto_dev_off);
                     apply_susfs(cfg.susfs, &log);
                     let policy = cfg.compile_policy(&read_package_uids(), 1);
                     if let Ok(bytes) = serde_json::to_vec(&policy) {

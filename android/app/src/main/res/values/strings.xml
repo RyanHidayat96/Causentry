@@ -42,7 +42,7 @@
     <!-- Features Tab -->
     <string name="feature_dev_title">Hide Developer Options &amp; ADB</string>
     <string name="feature_dev_short">Hide Dev</string>
-    <string name="feature_dev_desc">Spoofs development_settings_enabled, adb_enabled &amp; USB state as 0.</string>
+    <string name="feature_dev_desc">Spoofs development_settings_enabled, adb_enabled, USB state &amp; persist.sys.usb.config.</string>
     <string name="feature_mock_title">Hide Mock Location (GPS)</string>
     <string name="feature_mock_short">Hide Mock</string>
     <string name="feature_mock_desc">Forces mock_location=0 for this app to conceal GPS spoofing tools.</string>
@@ -79,7 +79,7 @@
 
     <!-- Templates Tab -->
     <string name="templates_title">Hidden-App Templates</string>
-    <string name="templates_subtitle">Configure groups of apps to cloak from target package queries in system_server.</string>
+    <string name="templates_subtitle">Configure groups of apps to cloak from package &amp; UID permission queries in system_server.</string>
     <string name="action_new_template">+ New</string>
     <string name="templates_empty">No custom templates configured yet. Tap \'+ New\' to create one.</string>
     <string name="action_implement_apps">Implement to apps</string>

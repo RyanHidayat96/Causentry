@@ -42,7 +42,7 @@
     <!-- Features Tab -->
     <string name="feature_dev_title">Sembunyikan Opsi Pengembang &amp; ADB</string>
     <string name="feature_dev_short">Sembunyi Dev</string>
-    <string name="feature_dev_desc">Menyamarkan development_settings_enabled, adb_enabled &amp; status USB menjadi 0.</string>
+    <string name="feature_dev_desc">Menyamarkan development_settings_enabled, adb_enabled, status USB &amp; persist.sys.usb.config.</string>
     <string name="feature_mock_title">Sembunyikan Lokasi Palsu (GPS)</string>
     <string name="feature_mock_short">Lokasi Palsu</string>
     <string name="feature_mock_desc">Memaksa mock_location=0 khusus aplikasi ini untuk menyamarkan fake GPS.</string>
@@ -79,7 +79,7 @@
 
     <!-- Templates Tab -->
     <string name="templates_title">Templat Aplikasi Tersembunyi</string>
-    <string name="templates_subtitle">Atur grup aplikasi yang disembunyikan dari query paket di system_server.</string>
+    <string name="templates_subtitle">Atur grup aplikasi yang disembunyikan dari query paket &amp; izin UID di system_server.</string>
     <string name="action_new_template">+ Baru</string>
     <string name="templates_empty">Belum ada templat kustom. Ketuk \'+ Baru\' untuk membuat.</string>
     <string name="action_implement_apps">Terapkan ke aplikasi</string>
