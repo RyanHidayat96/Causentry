@@ -52,6 +52,58 @@ pub fn parse_isolate_uids(json: &str) -> Vec<i32> {
         .collect()
 }
 
+/// Collects Magisk-related mountpoints (such as `/debug_ramdisk/*` and tmpfs `/system/xbin/*` or
+/// `/sbin/*`) sorted deepest-first so a private child namespace can detach them cleanly.
+pub fn collect_magisk_unmount_targets(mounts: &str) -> Vec<String> {
+    let mut entries: Vec<(&str, &str, &str)> = Vec::new();
+    let mut has_magisk = false;
+    let mut xbin_is_tmpfs = false;
+    let mut sbin_is_tmpfs = false;
+
+    for line in mounts.lines() {
+        let mut parts = line.split_whitespace();
+        let (Some(source), Some(mountpoint), Some(fstype)) =
+            (parts.next(), parts.next(), parts.next())
+        else {
+            continue;
+        };
+        if mountpoint.contains("/.magisk")
+            || mountpoint.ends_with("/magisk")
+            || mountpoint.ends_with("/magiskpolicy")
+            || source.contains("magisk")
+        {
+            has_magisk = true;
+        }
+        if mountpoint == "/system/xbin" && fstype == "tmpfs" {
+            xbin_is_tmpfs = true;
+        }
+        if mountpoint == "/sbin" && fstype == "tmpfs" {
+            sbin_is_tmpfs = true;
+        }
+        entries.push((source, mountpoint, fstype));
+    }
+
+    if !has_magisk {
+        return Vec::new();
+    }
+
+    let mut targets: Vec<String> = Vec::new();
+    for (_source, mountpoint, _fstype) in entries {
+        let matched = mountpoint == "/debug_ramdisk"
+            || mountpoint.starts_with("/debug_ramdisk/")
+            || (xbin_is_tmpfs
+                && (mountpoint == "/system/xbin" || mountpoint.starts_with("/system/xbin/")))
+            || (sbin_is_tmpfs && (mountpoint == "/sbin" || mountpoint.starts_with("/sbin/")))
+            || mountpoint.contains("/.magisk");
+        if matched && !targets.iter().any(|existing| existing == mountpoint) {
+            targets.push(mountpoint.to_string());
+        }
+    }
+
+    targets.sort_by(|a, b| b.len().cmp(&a.len()).then_with(|| b.cmp(a)));
+    targets
+}
+
 #[cfg(target_os = "android")]
 pub static G_VM: AtomicPtr<c_void> = AtomicPtr::new(ptr::null_mut());
 #[cfg(target_os = "android")]
@@ -307,8 +359,9 @@ extern "C" fn on_pre_app_specialize(_impl: *mut c_void, args: *mut AppSpecialize
         if !api.is_null() {
             if uid >= 10_000 && companion::should_force_unmount(api, uid) {
                 unsafe { (*api).set_option(OPTION_FORCE_DENYLIST_UNMOUNT) };
+            } else {
+                unsafe { (*api).set_option(OPTION_DLCLOSE_MODULE_LIBRARY) };
             }
-            unsafe { (*api).set_option(OPTION_DLCLOSE_MODULE_LIBRARY) };
         }
         return;
     }
@@ -332,6 +385,7 @@ extern "C" fn on_pre_app_specialize(_impl: *mut c_void, args: *mut AppSpecialize
 extern "C" fn on_post_app_specialize(_impl: *mut c_void, _args: *const AppSpecializeArgs) {
     let target = G_TARGET.load(Ordering::Acquire);
     if target == TargetProcess::None as i32 {
+        companion::trigger_post_unmount();
         let api = G_API.load(Ordering::Acquire);
         if !api.is_null() {
             unsafe { (*api).set_option(OPTION_DLCLOSE_MODULE_LIBRARY) };
@@ -398,7 +452,7 @@ pub extern "C" fn zygisk_companion_entry(client: c_int) {
 
 #[cfg(test)]
 mod tests {
-    use super::parse_isolate_uids;
+    use super::{collect_magisk_unmount_targets, parse_isolate_uids};
 
     #[test]
     fn parses_isolate_uids_array() {
@@ -414,5 +468,50 @@ mod tests {
             parse_isolate_uids(r#"{"isolateUids":[1000, 9999, 10000, 10054]}"#),
             vec![10000, 10054]
         );
+    }
+
+    #[test]
+    fn collects_mumu_magisk_mounts_deepest_first() {
+        let mumu_mounts = "\
+tmpfs /dev tmpfs rw,seclabel,nosuid,relatime,mode=755 0 0
+tmpfs /mnt tmpfs rw,seclabel,nosuid,nodev,noexec,relatime,mode=755,gid=1000 0 0
+/dev/block/sda6 /apex/com.android.adbd ext4 ro,seclabel,noatime 0 0
+tmpfs /system/xbin tmpfs ro,seclabel,relatime,mode=755 0 0
+/dev/block/sda6 /system/xbin/fstrim ext4 ro,seclabel,noatime 0 0
+/dev/block/sda6 /system/xbin/serial_console ext4 ro,seclabel,noatime 0 0
+tmpfs /system/xbin/magisk tmpfs ro,seclabel,relatime,mode=755 0 0
+tmpfs /system/xbin/magiskpolicy tmpfs ro,seclabel,relatime,mode=755 0 0
+tmpfs /debug_ramdisk tmpfs rw,seclabel,relatime,mode=755 0 0
+/dev/block/sda6 /debug_ramdisk/.magisk/worker/system/xbin/fstrim ext4 ro,seclabel,noatime 0 0
+/dev/block/sda6 /debug_ramdisk/.magisk/worker/system/xbin/serial_console ext4 ro,seclabel,noatime 0 0
+tmpfs /debug_ramdisk/.magisk/worker/system/xbin/magisk tmpfs ro,seclabel,relatime,mode=755 0 0
+tmpfs /debug_ramdisk/.magisk/worker/system/xbin/magiskpolicy tmpfs ro,seclabel,relatime,mode=755 0 0";
+
+        let targets = collect_magisk_unmount_targets(mumu_mounts);
+        assert_eq!(
+            targets,
+            vec![
+                "/debug_ramdisk/.magisk/worker/system/xbin/serial_console",
+                "/debug_ramdisk/.magisk/worker/system/xbin/magiskpolicy",
+                "/debug_ramdisk/.magisk/worker/system/xbin/magisk",
+                "/debug_ramdisk/.magisk/worker/system/xbin/fstrim",
+                "/system/xbin/serial_console",
+                "/system/xbin/magiskpolicy",
+                "/system/xbin/magisk",
+                "/system/xbin/fstrim",
+                "/debug_ramdisk",
+                "/system/xbin",
+            ]
+        );
+    }
+
+    #[test]
+    fn skips_unmount_when_no_magisk_mounts_present() {
+        let clean_mounts = "\
+tmpfs /dev tmpfs rw,seclabel,nosuid,relatime,mode=755 0 0
+/dev/block/sda6 /system ext4 ro,seclabel,noatime 0 0
+tmpfs /debug_ramdisk tmpfs rw,seclabel,relatime,mode=755 0 0";
+
+        assert!(collect_magisk_unmount_targets(clean_mounts).is_empty());
     }
 }

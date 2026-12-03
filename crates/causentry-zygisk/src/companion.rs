@@ -9,14 +9,15 @@
 
 use crate::dex_loader::set_policy_channel_fd;
 use crate::log;
-use crate::parse_isolate_uids;
+use crate::{collect_magisk_unmount_targets, parse_isolate_uids};
 use crate::zygisk_abi::ApiTable;
 use causentry_proto::{CLOAK_FALLBACK_PATH, CompanionHandshake, INTERNAL_SOCK_PATH, TargetProcess};
-use std::ffi::c_int;
+use std::ffi::{CString, c_int};
 use std::fs;
 use std::mem::{size_of, zeroed};
 use std::os::unix::fs::MetadataExt;
 use std::ptr;
+use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::thread;
 use std::time::Duration;
@@ -40,6 +41,91 @@ impl IsolateUidCache {
 }
 
 static G_ISOLATE_CACHE: OnceLock<Mutex<IsolateUidCache>> = OnceLock::new();
+static G_POST_UNMOUNT_FD: AtomicI32 = AtomicI32::new(-1);
+
+fn run_post_unmount_in_child_ns(child_pid: i32) -> (usize, usize) {
+    if child_pid <= 1 {
+        return (0, 0);
+    }
+    let Ok(init_ns) = fs::read_link("/proc/1/ns/mnt") else {
+        return (0, 0);
+    };
+    let Ok(child_ns) = fs::read_link(format!("/proc/{child_pid}/ns/mnt")) else {
+        return (0, 0);
+    };
+    if init_ns == child_ns {
+        return (0, 0);
+    }
+    let Ok(mounts) = fs::read_to_string(format!("/proc/{child_pid}/mounts")) else {
+        return (0, 0);
+    };
+    let targets = collect_magisk_unmount_targets(&mounts);
+    if targets.is_empty() {
+        return (0, 0);
+    }
+    let c_targets: Vec<CString> = targets
+        .into_iter()
+        .filter_map(|p| CString::new(p).ok())
+        .collect();
+    let total = c_targets.len();
+    if total == 0 {
+        return (0, 0);
+    }
+    let Ok(ns_path) = CString::new(format!("/proc/{child_pid}/ns/mnt")) else {
+        return (0, total);
+    };
+    let ns_fd = unsafe { libc::open(ns_path.as_ptr(), libc::O_RDONLY | libc::O_CLOEXEC) };
+    if ns_fd < 0 {
+        return (0, total);
+    }
+
+    let fork_pid = unsafe { libc::fork() };
+    if fork_pid == 0 {
+        if unsafe { libc::setns(ns_fd, libc::CLONE_NEWNS) } != 0 {
+            unsafe { libc::_exit(255) };
+        }
+        let mut ok: u8 = 0;
+        for target in &c_targets {
+            if unsafe { libc::umount2(target.as_ptr(), libc::MNT_DETACH) } == 0 {
+                ok = ok.saturating_add(1).min(125);
+            }
+        }
+        unsafe { libc::_exit(i32::from(ok)) };
+    }
+
+    unsafe { libc::close(ns_fd) };
+    if fork_pid < 0 {
+        return (0, total);
+    }
+
+    let mut status: c_int = 0;
+    loop {
+        let rc = unsafe { libc::waitpid(fork_pid, &raw mut status, 0) };
+        if rc < 0 {
+            let err = std::io::Error::last_os_error().raw_os_error().unwrap_or(0);
+            if err == libc::EINTR {
+                continue;
+            }
+            return (0, total);
+        }
+        break;
+    }
+
+    let ok = if libc::WIFEXITED(status) {
+        let code = libc::WEXITSTATUS(status);
+        if code == 255 {
+            0
+        } else {
+            code as usize
+        }
+    } else {
+        0
+    };
+    log::info(&format!(
+        "unmount_magisk_post pid={child_pid} ok={ok}/{total}"
+    ));
+    (ok, total)
+}
 
 fn is_isolated_app_id(app_id: i32) -> bool {
     let cache = G_ISOLATE_CACHE.get_or_init(|| Mutex::new(IsolateUidCache::new()));
@@ -219,7 +305,39 @@ pub fn handle_companion_request(client: c_int) {
         if req.target == TargetProcess::CheckUnmount as i32 {
             let app_id = req.pid % 100_000;
             let ans: u8 = u8::from(app_id >= 10_000 && is_isolated_app_id(app_id));
-            let _ = write_all_fd(client, &[ans]);
+            if ans == 1 {
+                let post_fd = unsafe { libc::dup(client) };
+                if post_fd >= 0 {
+                    set_socket_timeout(post_fd, 3);
+                    if write_all_fd(client, &[ans]) {
+                        if thread::Builder::new()
+                            .name("cs-unmount".to_string())
+                            .spawn(move || {
+                                let mut pid_buf = [0u8; 4];
+                                let got = unsafe {
+                                    libc::recv(
+                                        post_fd,
+                                        pid_buf.as_mut_ptr().cast(),
+                                        pid_buf.len(),
+                                        libc::MSG_WAITALL,
+                                    )
+                                };
+                                if got == 4 {
+                                    let child_pid = i32::from_le_bytes(pid_buf);
+                                    let _ = run_post_unmount_in_child_ns(child_pid);
+                                    let _ = write_all_fd(post_fd, &[1u8]);
+                                }
+                                unsafe { libc::close(post_fd) };
+                            })
+                            .is_ok()
+                        {
+                            return;
+                        }
+                    }
+                    unsafe { libc::close(post_fd) };
+                }
+            }
+            let _ = write_all_fd(client, &[0u8]);
             return;
         }
         let daemon_fd = connect_to_daemon_internal_socket();
@@ -308,6 +426,8 @@ pub fn acquire_policy_socket_fd(api: *mut ApiTable, target: TargetProcess, _is_a
 }
 
 /// Asks the root companion whether `uid` belongs to an `isolate=true` target app.
+/// When `true`, keeps the companion socket open across `on_post_app_specialize` so the
+/// companion can run Magisk mount cleanup after `just_umount` / `MountEmulatedStorage`.
 pub fn should_force_unmount(api: *mut ApiTable, uid: i32) -> bool {
     if api.is_null() || uid < 10_000 {
         return false;
@@ -336,6 +456,31 @@ pub fn should_force_unmount(api: *mut ApiTable, uid: i32) -> bool {
     } else {
         false
     };
-    unsafe { libc::close(client) };
-    should
+    if should {
+        unsafe {
+            (*api).exempt_fd(client);
+        }
+        let prev = G_POST_UNMOUNT_FD.swap(client, Ordering::AcqRel);
+        if prev >= 0 {
+            unsafe { libc::close(prev) };
+        }
+        true
+    } else {
+        unsafe { libc::close(client) };
+        false
+    }
+}
+
+/// Signals the root companion to run post-specialize Magisk fallback unmounting for the current app.
+pub fn trigger_post_unmount() {
+    let fd = G_POST_UNMOUNT_FD.swap(-1, Ordering::AcqRel);
+    if fd < 0 {
+        return;
+    }
+    let pid_bytes = unsafe { libc::getpid() }.to_le_bytes();
+    if write_all_fd(fd, &pid_bytes) {
+        let mut ack: u8 = 0;
+        let _ = unsafe { libc::recv(fd, (&raw mut ack).cast(), 1, libc::MSG_WAITALL) };
+    }
+    unsafe { libc::close(fd) };
 }
