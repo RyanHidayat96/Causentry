@@ -54,56 +54,67 @@ final class PackageCloakHooks {
         try {
             systemServerLoader = findSystemServerLoader();
 
+            String[] pmClasses = {
+                    "com.android.server.pm.ComputerEngine",
+                    "com.android.server.pm.PackageManagerService$ComputerEngine",
+                    "com.android.server.pm.PackageManagerService"
+            };
+            String[] resolveClasses = {
+                    "com.android.server.pm.ResolveIntentHelper",
+                    "com.android.server.pm.PackageManagerService$ComputerEngine",
+                    "com.android.server.pm.PackageManagerService"
+            };
+            java.util.HashSet<Method> hookedMethods = new java.util.HashSet<>();
+
             int installed = 0;
-            // Internal ComputerEngine lookup methods return null when package is absent/filtered
-            installed += hookAllBefore("com.android.server.pm.ComputerEngine", "getPackageInfoInternal", null);
-            installed += hookAllBefore("com.android.server.pm.ComputerEngine", "getApplicationInfoInternal", null);
-            installed += hookAllBefore("com.android.server.pm.ComputerEngine", "getApplicationInfo", null);
-            installed += hookAllBefore("com.android.server.pm.ComputerEngine", "generatePackageInfo", null);
-            installed += hookAllBefore("com.android.server.pm.ComputerEngine", "getActivityInfoInternal", null);
-            installed += hookAllBefore("com.android.server.pm.ComputerEngine", "getPackageUidInternal", -1);
-            installed += hookAllBefore("com.android.server.pm.ComputerEngine", "getInstallSourceInfo", null);
-            installed += hookAllBefore("com.android.server.pm.ComputerEngine", "getInstallerPackageName", null);
-            installed += hookAllBefore("com.android.server.pm.ComputerEngine", "checkPackageStartable", null);
+            for (String pmClass : pmClasses) {
+                // Internal ComputerEngine / PMS lookup methods return null when package is absent/filtered
+                installed += hookAllBefore(pmClass, "getPackageInfoInternal", null, hookedMethods);
+                installed += hookAllBefore(pmClass, "getApplicationInfoInternal", null, hookedMethods);
+                installed += hookAllBefore(pmClass, "getApplicationInfo", null, hookedMethods);
+                installed += hookAllBefore(pmClass, "getPackageInfo", null, hookedMethods);
+                installed += hookAllBefore(pmClass, "generatePackageInfo", null, hookedMethods);
+                installed += hookAllBefore(pmClass, "getActivityInfoInternal", null, hookedMethods);
+                installed += hookAllBefore(pmClass, "getPackageUidInternal", -1, hookedMethods);
+                installed += hookAllBefore(pmClass, "getPackageUid", -1, hookedMethods);
+                installed += hookAllBefore(pmClass, "getInstallSourceInfo", null, hookedMethods);
+                installed += hookAllBefore(pmClass, "getInstallerPackageName", null, hookedMethods);
+                installed += hookAllBefore(pmClass, "checkPackageStartable", null, hookedMethods);
+
+                // UID -> package reverse lookup hooks (closes UID brute-force enumeration)
+                installed += hookUidReverseLookup(pmClass, "getPackagesForUid", hookedMethods);
+                installed += hookUidReverseLookup(pmClass, "getNameForUid", hookedMethods);
+                installed += hookNamesForUids(pmClass, "getNamesForUids", hookedMethods);
+
+                installed += hookAfter(pmClass, "resolveContentProvider", PackageCloakHooks::filterIntentResult, hookedMethods);
+                installed += hookAfter(pmClass, "resolveContentProviderInternal", PackageCloakHooks::filterIntentResult, hookedMethods);
+                installed += hookAfter(pmClass, "queryIntentActivitiesInternal", PackageCloakHooks::filterIntentResult, hookedMethods);
+                installed += hookAfter(pmClass, "queryIntentServicesInternal", PackageCloakHooks::filterIntentResult, hookedMethods);
+                installed += hookAfter(pmClass, "getInstalledPackagesInternal", PackageCloakHooks::filterIntentResult, hookedMethods);
+                installed += hookAfter(pmClass, "getInstalledApplicationsInternal", PackageCloakHooks::filterIntentResult, hookedMethods);
+                installed += hookAfter(pmClass, "getInstalledApplicationsListInternal", PackageCloakHooks::filterIntentResult, hookedMethods);
+                installed += hookAfter(pmClass, "getInstalledPackages", PackageCloakHooks::filterIntentResult, hookedMethods);
+                installed += hookAfter(pmClass, "getInstalledPackagesBody", PackageCloakHooks::filterIntentResult, hookedMethods);
+                installed += hookAfter(pmClass, "getInstalledApplications", PackageCloakHooks::filterIntentResult, hookedMethods);
+                installed += hookAfter(pmClass, "getAllPackages", PackageCloakHooks::filterIntentResult, hookedMethods);
+            }
 
             // Visibility gates
-            installed += hookVisibilityChecks();
-            installed += hookAppsFilter();
+            installed += hookVisibilityChecks(hookedMethods);
+            installed += hookAppsFilter(hookedMethods);
 
-            // UID -> package reverse lookup hooks (closes UID brute-force enumeration)
-            installed += hookUidReverseLookup("com.android.server.pm.ComputerEngine", "getPackagesForUid");
-            installed += hookUidReverseLookup("com.android.server.pm.ComputerEngine", "getNameForUid");
-            installed += hookNamesForUids("com.android.server.pm.ComputerEngine", "getNamesForUids");
-
-            // Provider & intent & inventory queries
-            installed += hookAfter("com.android.server.pm.ComputerEngine",
-                    "resolveContentProvider", PackageCloakHooks::filterIntentResult);
-            installed += hookAfter("com.android.server.pm.ComputerEngine",
-                    "resolveContentProviderInternal", PackageCloakHooks::filterIntentResult);
-            installed += hookAfter("com.android.server.pm.ComputerEngine",
-                    "queryIntentActivitiesInternal", PackageCloakHooks::filterIntentResult);
-            installed += hookAfter("com.android.server.pm.ComputerEngine",
-                    "queryIntentServicesInternal", PackageCloakHooks::filterIntentResult);
-            installed += hookAfter("com.android.server.pm.ResolveIntentHelper",
-                    "queryIntentReceiversInternal", PackageCloakHooks::filterIntentResult);
-            installed += hookAfter("com.android.server.pm.ResolveIntentHelper",
-                    "queryIntentContentProvidersInternal", PackageCloakHooks::filterIntentResult);
+            for (String resolveClass : resolveClasses) {
+                installed += hookAfter(resolveClass,
+                        "queryIntentReceiversInternal", PackageCloakHooks::filterIntentResult, hookedMethods);
+                installed += hookAfter(resolveClass,
+                        "queryIntentContentProvidersInternal", PackageCloakHooks::filterIntentResult, hookedMethods);
+            }
             installed += hookAfter("com.android.server.pm.LauncherAppsService$LauncherAppsImpl",
-                    "getLauncherActivities", PackageCloakHooks::filterIntentResult);
+                    "getLauncherActivities", PackageCloakHooks::filterIntentResult, hookedMethods);
             installed += hookAfter("com.android.server.pm.LauncherAppsService$LauncherAppsImpl",
-                    "getShortcutConfigActivities", PackageCloakHooks::filterIntentResult);
+                    "getShortcutConfigActivities", PackageCloakHooks::filterIntentResult, hookedMethods);
             installed += hookAfter("com.android.server.pm.LauncherAppsService$LauncherAppsImpl",
-                    "getActivityList", PackageCloakHooks::filterIntentResult);
-            installed += hookAfter("com.android.server.pm.ComputerEngine",
-                    "getInstalledPackagesInternal", PackageCloakHooks::filterIntentResult);
-            installed += hookAfter("com.android.server.pm.ComputerEngine",
-                    "getInstalledApplicationsInternal", PackageCloakHooks::filterIntentResult);
-            installed += hookAfter("com.android.server.pm.ComputerEngine",
-                    "getInstalledPackages", PackageCloakHooks::filterIntentResult);
-            installed += hookAfter("com.android.server.pm.ComputerEngine",
-                    "getInstalledApplications", PackageCloakHooks::filterIntentResult);
-            installed += hookAfter("com.android.server.pm.ComputerEngine",
-                    "getAllPackages", PackageCloakHooks::filterIntentResult);
+                    "getActivityList", PackageCloakHooks::filterIntentResult, hookedMethods);
             installed += PermissionCloakHooks.install(systemServerLoader);
 
             result.pkgHooks = installed;
@@ -124,7 +135,7 @@ final class PackageCloakHooks {
      * Signature-aware before-hook for all overloads of a ComputerEngine query method.
      * Precomputes callingUid/flags parameter indices at install time.
      */
-    private static int hookAllBefore(String className, String methodName, Object replacement) {
+    private static int hookAllBefore(String className, String methodName, Object replacement, java.util.Set<Method> hookedMethods) {
         int installed = 0;
         try {
             Class<?> clazz = Class.forName(className, true, systemServerLoader);
@@ -132,6 +143,7 @@ final class PackageCloakHooks {
                 for (Executable exe : Reflection.getHiddenExecutables(cursor)) {
                     if (!(exe instanceof Method) || !methodName.equals(exe.getName())) continue;
                     Method method = (Method) exe;
+                    if (!hookedMethods.add(method)) continue;
                     Class<?>[] params = method.getParameterTypes();
                     if (params.length == 0) continue;
 
@@ -205,8 +217,12 @@ final class PackageCloakHooks {
     }
 
     private static int resolveFlagsArgIndex(Class<?>[] params) {
-        for (int i = 0; i < params.length; i++) {
-            if (params[i] == long.class) return i + 1;
+        // Long PackageInfoFlags/ApplicationInfoFlags only exist on Android 13+; on Android 12
+        // `getPackageInfoInternal(String, long versionCode, int flags, ...)` uses long for versionCode!
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            for (int i = 0; i < params.length; i++) {
+                if (params[i] == long.class) return i + 1;
+            }
         }
         return -1;
     }
@@ -215,6 +231,7 @@ final class PackageCloakHooks {
         for (int i = 0; i < params.length; i++) {
             if (params[i] == String.class || params[i] == ComponentName.class
                     || params[i].getName().endsWith("PackageStateInternal")
+                    || params[i].getName().endsWith("PackageSetting")
                     || params[i].getName().endsWith("AndroidPackage")) {
                 return i + 1;
             }
@@ -222,75 +239,104 @@ final class PackageCloakHooks {
         return -1;
     }
 
-    private static int hookAppsFilter() {
+    private static int hookAppsFilter(java.util.Set<Method> hookedMethods) {
         int installed = 0;
-        try {
-            Class<?> clazz = Class.forName("com.android.server.pm.AppsFilterImpl", true, systemServerLoader);
-            for (Class<?> cursor = clazz; cursor != null; cursor = cursor.getSuperclass()) {
-                for (Executable exe : Reflection.getHiddenExecutables(cursor)) {
-                    if (!(exe instanceof Method) || !"shouldFilterApplication".equals(exe.getName())) continue;
-                    Method method = (Method) exe;
-                    if (method.getReturnType() != boolean.class) continue;
-                    Class<?>[] params = method.getParameterTypes();
-                    // Android 14+: (Computer snapshot, int callingUid, Object callingSetting, PackageStateInternal targetPkgSetting, int userId)
-                    final int uidIdx = (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && params.length >= 4 && params[1] == int.class) ? 2 : -1;
-                    final int targetIdx = (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && params.length >= 4) ? 4 : -1;
-
-                    HookTransformer transformer = (original, frame) -> {
-                        int uid = uidIdx > 0 ? frame.accessor().getInt(uidIdx) : Binder.getCallingUid();
-                        if (CloakPolicy.hasHiddenPackages(uid)) {
-                            String pkg = targetIdx > 0
-                                    ? extractPackageName(frame.accessor().getReference(targetIdx))
-                                    : packageNameFromObjects(frame);
-                            if (pkg != null && CloakPolicy.hides(uid, pkg)) {
-                                frame.accessor().setValue(EmulatedStackFrame.RETURN_VALUE_IDX, true);
-                                return;
-                            }
+        for (String clsName : new String[]{
+                "com.android.server.pm.AppsFilterImpl",
+                "com.android.server.pm.AppsFilter"
+        }) {
+            try {
+                Class<?> clazz = Class.forName(clsName, true, systemServerLoader);
+                for (Class<?> cursor = clazz; cursor != null; cursor = cursor.getSuperclass()) {
+                    for (Executable exe : Reflection.getHiddenExecutables(cursor)) {
+                        if (!(exe instanceof Method) || !"shouldFilterApplication".equals(exe.getName())) continue;
+                        Method method = (Method) exe;
+                        if (!hookedMethods.add(method)) continue;
+                        if (method.getReturnType() != boolean.class) continue;
+                        Class<?>[] params = method.getParameterTypes();
+                        // Android 14+: (Computer snapshot, int callingUid, Object callingSetting, PackageStateInternal targetPkgSetting, int userId)
+                        // Android 12/13: (int callingUid, SettingBase callingSetting, PackageSetting targetPkgSetting, int userId)
+                        final int uidIdx;
+                        final int targetIdx;
+                        if (params.length >= 4 && params[1] == int.class) {
+                            uidIdx = 2;
+                            targetIdx = 4;
+                        } else if (params.length >= 4 && params[0] == int.class) {
+                            uidIdx = 1;
+                            targetIdx = 3;
+                        } else {
+                            uidIdx = -1;
+                            targetIdx = -1;
                         }
-                        Transformers.invokeExactNoChecks(original, frame);
-                    };
-                    Hooks.hook(method, Hooks.EntryPointType.DIRECT, transformer, Hooks.EntryPointType.DIRECT);
-                    installed++;
+
+                        HookTransformer transformer = (original, frame) -> {
+                            int uid = uidIdx > 0 ? frame.accessor().getInt(uidIdx) : Binder.getCallingUid();
+                            if (CloakPolicy.hasHiddenPackages(uid)) {
+                                String pkg = targetIdx > 0
+                                        ? extractPackageName(frame.accessor().getReference(targetIdx))
+                                        : packageNameFromObjects(frame);
+                                if (pkg != null && CloakPolicy.hides(uid, pkg)) {
+                                    frame.accessor().setValue(EmulatedStackFrame.RETURN_VALUE_IDX, true);
+                                    return;
+                                }
+                            }
+                            Transformers.invokeExactNoChecks(original, frame);
+                        };
+                        Hooks.hook(method, Hooks.EntryPointType.DIRECT, transformer, Hooks.EntryPointType.DIRECT);
+                        installed++;
+                    }
+                }
+            } catch (Throwable err) {
+                Log.w(TAG, "AppsFilter hook unavailable for " + clsName + ": " + err.getMessage());
+            }
+        }
+        return installed;
+    }
+
+    private static int hookVisibilityChecks(java.util.Set<Method> hookedMethods) {
+        int installed = 0;
+        for (String clsName : new String[]{
+                "com.android.server.pm.ComputerEngine",
+                "com.android.server.pm.PackageManagerService$ComputerEngine",
+                "com.android.server.pm.PackageManagerService"
+        }) {
+            for (String mName : new String[]{"shouldFilterApplication", "shouldFilterApplicationLocked"}) {
+                try {
+                    Class<?> clazz = Class.forName(clsName, true, systemServerLoader);
+                    for (Executable executable : Reflection.getHiddenExecutables(clazz)) {
+                        if (!(executable instanceof Method) || !mName.equals(executable.getName())) continue;
+                        Method method = (Method) executable;
+                        if (!hookedMethods.add(method)) continue;
+                        Class<?>[] parameters = method.getParameterTypes();
+                        boolean firstPkgLike = parameters.length >= 3
+                                && (parameters[0].getName().endsWith("PackageStateInternal")
+                                || parameters[0].getName().endsWith("PackageSetting"));
+                        if (method.getReturnType() != boolean.class || !firstPkgLike || parameters[1] != int.class) {
+                            continue;
+                        }
+                        HookTransformer transformer = (original, frame) -> {
+                            int uid = frame.accessor().getInt(2);
+                            if (CloakPolicy.hasHiddenPackages(uid)) {
+                                String pkg = extractPackageName(frame.accessor().getReference(1));
+                                if (pkg != null && CloakPolicy.hides(uid, pkg)) {
+                                    frame.accessor().setValue(EmulatedStackFrame.RETURN_VALUE_IDX, true);
+                                    return;
+                                }
+                            }
+                            Transformers.invokeExactNoChecks(original, frame);
+                        };
+                        Hooks.hook(method, Hooks.EntryPointType.DIRECT, transformer, Hooks.EntryPointType.DIRECT);
+                        installed++;
+                    }
+                } catch (Throwable err) {
+                    Log.w(TAG, "visibility hooks unavailable for " + clsName + "#" + mName);
                 }
             }
-        } catch (Throwable err) {
-            Log.w(TAG, "AppsFilterImpl hook failed", err);
         }
         return installed;
     }
 
-    private static int hookVisibilityChecks() {
-        int installed = 0;
-        try {
-            Class<?> clazz = Class.forName("com.android.server.pm.ComputerEngine", true, systemServerLoader);
-            for (Executable executable : Reflection.getHiddenExecutables(clazz)) {
-                if (!(executable instanceof Method) || !"shouldFilterApplication".equals(executable.getName())) continue;
-                Method method = (Method) executable;
-                Class<?>[] parameters = method.getParameterTypes();
-                if (method.getReturnType() != boolean.class || parameters.length < 3
-                        || !parameters[0].getName().equals("com.android.server.pm.pkg.PackageStateInternal")
-                        || parameters[1] != int.class) continue;
-                HookTransformer transformer = (original, frame) -> {
-                    int uid = frame.accessor().getInt(2);
-                    if (CloakPolicy.hasHiddenPackages(uid)) {
-                        String pkg = extractPackageName(frame.accessor().getReference(1));
-                        if (pkg != null && CloakPolicy.hides(uid, pkg)) {
-                            frame.accessor().setValue(EmulatedStackFrame.RETURN_VALUE_IDX, true);
-                            return;
-                        }
-                    }
-                    Transformers.invokeExactNoChecks(original, frame);
-                };
-                Hooks.hook(method, Hooks.EntryPointType.DIRECT, transformer, Hooks.EntryPointType.DIRECT);
-                installed++;
-            }
-        } catch (Throwable err) {
-            Log.w(TAG, "visibility hooks failed", err);
-        }
-        return installed;
-    }
-
-    private static int hookUidReverseLookup(String className, String methodName) {
+    private static int hookUidReverseLookup(String className, String methodName, java.util.Set<Method> hookedMethods) {
         int installed = 0;
         try {
             Class<?> clazz = Class.forName(className, true, systemServerLoader);
@@ -298,6 +344,7 @@ final class PackageCloakHooks {
                 for (Executable exe : Reflection.getHiddenExecutables(cursor)) {
                     if (!(exe instanceof Method) || !methodName.equals(exe.getName())) continue;
                     Method method = (Method) exe;
+                    if (!hookedMethods.add(method)) continue;
                     Class<?>[] params = method.getParameterTypes();
                     if (params.length < 1 || params[0] != int.class) continue;
                     HookTransformer transformer = (original, frame) -> {
@@ -335,7 +382,7 @@ final class PackageCloakHooks {
         return installed;
     }
 
-    private static int hookNamesForUids(String className, String methodName) {
+    private static int hookNamesForUids(String className, String methodName, java.util.Set<Method> hookedMethods) {
         int installed = 0;
         try {
             Class<?> clazz = Class.forName(className, true, systemServerLoader);
@@ -343,6 +390,7 @@ final class PackageCloakHooks {
                 for (Executable exe : Reflection.getHiddenExecutables(cursor)) {
                     if (!(exe instanceof Method) || !methodName.equals(exe.getName())) continue;
                     Method method = (Method) exe;
+                    if (!hookedMethods.add(method)) continue;
                     HookTransformer transformer = (original, frame) -> {
                         Transformers.invokeExactNoChecks(original, frame);
                         int callerUid = Binder.getCallingUid();
@@ -365,13 +413,15 @@ final class PackageCloakHooks {
         return installed;
     }
 
-    private static int hookAfter(String className, String methodName, FrameResultFilter filter) {
+    private static int hookAfter(String className, String methodName, FrameResultFilter filter, java.util.Set<Method> hookedMethods) {
         int installed = 0;
         try {
             Class<?> clazz = Class.forName(className, true, systemServerLoader);
             for (Class<?> cursor = clazz; cursor != null; cursor = cursor.getSuperclass()) {
                 for (Executable target : Reflection.getHiddenExecutables(cursor)) {
                     if (!(target instanceof Method) || !methodName.equals(target.getName())) continue;
+                    Method method = (Method) target;
+                    if (!hookedMethods.add(method)) continue;
                     HookTransformer transformer = (original, frame) -> {
                         Transformers.invokeExactNoChecks(original, frame);
                         filter.filter(frame);
@@ -487,7 +537,7 @@ final class PackageCloakHooks {
     }
 
     private static PackageExtractor buildExtractor(Class<?> clazz) {
-        for (String methodName : new String[]{"getPackageName", "getManifestPackageName", "getComponentName"}) {
+        for (String methodName : new String[]{"getPackageName", "getManifestPackageName", "getName", "getComponentName"}) {
             for (Class<?> c = clazz; c != null; c = c.getSuperclass()) {
                 try {
                     Method m = Reflection.getDeclaredMethod(c, methodName);
@@ -503,7 +553,7 @@ final class PackageCloakHooks {
                 } catch (Throwable ignored) {}
             }
         }
-        for (String fieldName : new String[]{"packageName", "mName", "activityInfo", "componentName"}) {
+        for (String fieldName : new String[]{"packageName", "name", "realName", "mName", "activityInfo", "componentName"}) {
             for (Class<?> c = clazz; c != null; c = c.getSuperclass()) {
                 try {
                     Field f = c.getDeclaredField(fieldName);

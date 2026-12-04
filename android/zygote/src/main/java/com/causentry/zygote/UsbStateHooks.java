@@ -2,6 +2,7 @@ package com.causentry.zygote;
 
 import android.content.Intent;
 import android.os.Binder;
+import android.os.Build;
 import android.util.Log;
 
 import com.v7878.unsafe.Reflection;
@@ -38,6 +39,10 @@ final class UsbStateHooks {
     private UsbStateHooks() {}
 
     static synchronized int install(ClassLoader loader) {
+        if (Build.VERSION.SDK_INT >= 36) {
+            Log.i(TAG, "USB state masking disabled on API 36+ for receiver-hook compatibility");
+            return 0;
+        }
         if (installedHooks > 0) return installedHooks;
         int installed = 0;
         try {
