@@ -73,6 +73,7 @@ struct ClientHandle {
 pub struct ZygiskHub {
     clients: Mutex<HashMap<u64, ClientHandle>>,
     next_id: Mutex<u64>,
+    latest_policy: RwLock<CompiledPolicy>,
     latest_policy_bytes: RwLock<Vec<u8>>,
     pub telemetry: RwLock<TelemetryState>,
 }
@@ -86,9 +87,14 @@ impl ZygiskHub {
         Arc::new(Self {
             clients: Mutex::new(HashMap::new()),
             next_id: Mutex::new(1),
+            latest_policy: RwLock::new(initial_policy.clone()),
             latest_policy_bytes: RwLock::new(bytes),
             telemetry: RwLock::new(t),
         })
+    }
+
+    pub fn latest_policy(&self) -> CompiledPolicy {
+        self.latest_policy.read().unwrap().clone()
     }
 
     pub fn update_and_broadcast(&self, policy: &CompiledPolicy, log: &RingLog) {
@@ -96,6 +102,9 @@ impl ZygiskHub {
             return;
         };
         write_cold_start_policy_file(&bytes);
+        if let Ok(mut guard) = self.latest_policy.write() {
+            *guard = policy.clone();
+        }
         if let Ok(mut guard) = self.latest_policy_bytes.write() {
             *guard = bytes.clone();
         }

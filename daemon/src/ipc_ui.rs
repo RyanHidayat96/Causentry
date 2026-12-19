@@ -193,6 +193,34 @@ fn push_policy(state: &DaemonState) {
     state.hub.update_and_broadcast(&policy, &state.log);
 }
 
+pub fn sync_policy_if_uids_changed(state: &DaemonState) -> bool {
+    let pkg_uids = read_package_uids();
+    if pkg_uids.is_empty() {
+        return false;
+    }
+    if let Some(uid) = control_app_uid(&pkg_uids) {
+        *state.control_uid.lock().unwrap() = Some(uid);
+    }
+    let mut candidate = {
+        let cfg = state.config.lock().unwrap();
+        cfg.compile_policy(&pkg_uids, 0)
+    };
+    if candidate.same_effective_rules(&state.hub.latest_policy()) {
+        return false;
+    }
+    let generation = {
+        let mut g = state.generation.lock().unwrap();
+        *g += 1;
+        *g
+    };
+    candidate.generation = generation;
+    state.log.info(&format!(
+        "packages.list changed: refreshing policy UIDs (gen={generation})"
+    ));
+    state.hub.update_and_broadcast(&candidate, &state.log);
+    true
+}
+
 fn handle_request(state: &DaemonState, req: UiRequest) -> RpcStatusResponse {
     match req.action.as_str() {
         "get_status" | "refresh" => {

@@ -178,6 +178,22 @@ pub struct CompiledPolicy {
     pub storage_rules: StorageRules,
 }
 
+impl CompiledPolicy {
+    pub fn same_effective_rules(&self, other: &Self) -> bool {
+        self.target_uids == other.target_uids
+            && self.targets == other.targets
+            && self.hidden == other.hidden
+            && self.hidden_by_target == other.hidden_by_target
+            && self.hidden_uids_by_target == other.hidden_uids_by_target
+            && self.app_zygote == other.app_zygote
+            && self.isolate_uids == other.isolate_uids
+            && self.developer_options_uids == other.developer_options_uids
+            && self.accessibility_uids == other.accessibility_uids
+            && self.mock_location_uids == other.mock_location_uids
+            && self.storage_rules == other.storage_rules
+    }
+}
+
 pub fn valid_package_name(pkg: &str) -> bool {
     if pkg.is_empty() || pkg.starts_with('.') || pkg.ends_with('.') || pkg.contains("..") {
         return false;
@@ -572,5 +588,43 @@ mod tests {
         let policy = cfg.compile_policy(&uids, 1);
         assert_eq!(policy.app_zygote, vec!["com.bank.isolated".to_string()]);
         assert_eq!(policy.isolate_uids, vec![10_054]);
+    }
+
+    #[test]
+    fn same_effective_rules_ignores_generation_and_detects_uid_reinstall() {
+        let mut cfg = Config::default();
+        cfg.hide_templates.insert(
+            "stealth".into(),
+            vec!["com.topjohnwu.magisk".into()],
+        );
+        cfg.apps.insert(
+            "com.bpjstku".into(),
+            PerAppConfig {
+                dev_off: true,
+                mock: true,
+                isolate: true,
+                acc_off: true,
+                hide_template: Some("stealth".into()),
+            },
+        );
+        cfg.sanitize();
+
+        let mut uids_v1 = BTreeMap::new();
+        uids_v1.insert("com.bpjstku".into(), 10_423);
+        uids_v1.insert("com.topjohnwu.magisk".into(), 10_300);
+
+        let p1 = cfg.compile_policy(&uids_v1, 1);
+        let p1_new_gen = cfg.compile_policy(&uids_v1, 2);
+        assert!(p1.same_effective_rules(&p1_new_gen));
+
+        let mut uids_reinstalled = uids_v1.clone();
+        uids_reinstalled.insert("com.bpjstku".into(), 10_436);
+        let p2 = cfg.compile_policy(&uids_reinstalled, 2);
+        assert!(!p1.same_effective_rules(&p2));
+
+        let mut uids_hidden_reinstalled = uids_v1;
+        uids_hidden_reinstalled.insert("com.topjohnwu.magisk".into(), 10_399);
+        let p3 = cfg.compile_policy(&uids_hidden_reinstalled, 3);
+        assert!(!p1.same_effective_rules(&p3));
     }
 }

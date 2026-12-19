@@ -15,3 +15,12 @@ rustflags = [
     "-C", "link-arg=-Wl,-z,max-page-size=16384",
     "-C", "link-arg=-Wl,--gc-sections",
 ]
+
+[target.x86_64-linux-android]
+linker = "tools/sdk/ndk/26.1.10909125/toolchains/llvm/prebuilt/windows-x86_64/bin/clang.exe"
+ar = "tools/sdk/ndk/26.1.10909125/toolchains/llvm/prebuilt/windows-x86_64/bin/llvm-ar.exe"
+rustflags = [
+    "-C", "link-arg=--target=x86_64-linux-android26",
+    "-C", "link-arg=-Wl,-z,max-page-size=16384",
+    "-C", "link-arg=-Wl,--gc-sections",
+]

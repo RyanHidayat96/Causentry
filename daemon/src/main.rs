@@ -10,13 +10,14 @@ mod unix_main {
 
     use causentryd::config::Config;
     use causentryd::framing::{read_frame, write_frame};
-    use causentryd::ipc_ui::{start_ui_rpc_servers, DaemonState};
+    use causentryd::ipc_ui::{start_ui_rpc_servers, sync_policy_if_uids_changed, DaemonState};
     use causentryd::ipc_zygisk::{start_zygisk_server, ZygiskHub};
     use causentryd::packages::read_package_uids;
     use causentryd::ringlog::RingLog;
     use causentryd::system::{
-        apply_boot_props, apply_susfs, ensure_runtime_dirs, grant_read_logs,
-        start_usb_prop_watcher, CONFIG_PATH, CTL_SOCK_PATH, DATA_DIR, LOG_PATH,
+        apply_boot_props, apply_susfs, ensure_runtime_dirs, grant_read_logs, is_boot_completed,
+        start_packages_list_watcher, start_usb_prop_watcher, CONFIG_PATH, CTL_SOCK_PATH, DATA_DIR,
+        LOG_PATH,
     };
     use causentryd::version_line;
 
@@ -45,7 +46,11 @@ mod unix_main {
 
         log.info(&format!("{} starting (pid={})", version_line(), std::process::id()));
 
-        apply_boot_props(&log, cfg.auto_dev_off);
+        if is_boot_completed() {
+            apply_boot_props(&log, cfg.auto_dev_off);
+        } else {
+            log.info("boot in progress; deferring boot properties until sys.boot_completed=1");
+        }
         apply_susfs(cfg.susfs, &log);
         grant_read_logs();
 
@@ -68,6 +73,10 @@ mod unix_main {
         let watch_state = Arc::clone(&state);
         start_usb_prop_watcher(Arc::clone(&log), move || {
             watch_state.config.lock().map(|c| c.auto_dev_off).unwrap_or(false)
+        });
+        let pkg_state = Arc::clone(&state);
+        start_packages_list_watcher(Arc::clone(&log), move || {
+            sync_policy_if_uids_changed(&pkg_state);
         });
 
         log.info("daemon ready (event-driven, 0% idle polling)");

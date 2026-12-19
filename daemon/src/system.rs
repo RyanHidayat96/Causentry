@@ -169,6 +169,28 @@ pub fn sanitize_usb_config(raw: &str) -> Option<String> {
     }
 }
 
+pub fn should_apply_boot_props_now(boot_completed: &str) -> bool {
+    boot_completed.trim() == "1"
+}
+
+pub fn is_boot_completed() -> bool {
+    should_apply_boot_props_now(&getprop("sys.boot_completed"))
+}
+
+fn sanitize_usb_prop_list(rp: &Path, props: &[&str], log: &RingLog, source: &str) {
+    for &prop in props {
+        let cur = getprop(prop);
+        if let Some(clean) = sanitize_usb_config(&cur)
+            && matches!(
+                Command::new(rp).args(["-n", prop, &clean]).status(),
+                Ok(s) if s.success()
+            )
+        {
+            log.info(&format!("{source}: sanitized {prop} ({cur} -> {clean})"));
+        }
+    }
+}
+
 pub fn apply_boot_props(log: &RingLog, hide_usb_adb: bool) {
     let Some(rp) = find_resetprop() else {
         return;
@@ -190,19 +212,12 @@ pub fn apply_boot_props(log: &RingLog, hide_usb_adb: bool) {
     }
 
     if hide_usb_adb {
-        let cur_usb = getprop("persist.sys.usb.config");
-        if let Some(clean_usb) = sanitize_usb_config(&cur_usb) {
-            if matches!(
-                Command::new(&rp)
-                    .args(["-n", "persist.sys.usb.config", &clean_usb])
-                    .status(),
-                Ok(s) if s.success()
-            ) {
-                log.info(&format!(
-                    "boot prop: sanitized persist.sys.usb.config ({cur_usb} -> {clean_usb})"
-                ));
-            }
-        }
+        sanitize_usb_prop_list(
+            &rp,
+            &["persist.sys.usb.config", "sys.usb.config", "sys.usb.state"],
+            log,
+            "boot prop",
+        );
     }
 
     let fp = getprop("ro.build.fingerprint");
@@ -429,82 +444,121 @@ mod usb_watch_ffi {
 }
 
 #[cfg(target_os = "android")]
+struct PropSnapshot {
+    value: String,
+    serial: u32,
+}
+
+#[cfg(target_os = "android")]
+unsafe extern "C" fn on_prop_read(
+    cookie: *mut libc::c_void,
+    _name: *const libc::c_char,
+    value: *const libc::c_char,
+    serial: u32,
+) {
+    if cookie.is_null() {
+        return;
+    }
+    let out = unsafe { &mut *(cookie as *mut PropSnapshot) };
+    out.serial = serial;
+    out.value = if value.is_null() {
+        String::new()
+    } else {
+        unsafe { std::ffi::CStr::from_ptr(value) }
+            .to_string_lossy()
+            .into_owned()
+    };
+}
+
+#[cfg(target_os = "android")]
+unsafe fn read_prop(pi: *const usb_watch_ffi::PropInfo) -> PropSnapshot {
+    let mut snap = PropSnapshot {
+        value: String::new(),
+        serial: 0,
+    };
+    if !pi.is_null() {
+        unsafe {
+            usb_watch_ffi::__system_property_read_callback(
+                pi,
+                on_prop_read,
+                &mut snap as *mut PropSnapshot as *mut libc::c_void,
+            );
+        }
+    }
+    snap
+}
+
+#[cfg(target_os = "android")]
+unsafe fn find_prop_blocking(prop_name: &std::ffi::CStr) -> *const usb_watch_ffi::PropInfo {
+    let mut area_serial: u32 = 0;
+    loop {
+        let found = unsafe { usb_watch_ffi::__system_property_find(prop_name.as_ptr()) };
+        if !found.is_null() {
+            return found;
+        }
+        let mut next_area: u32 = area_serial;
+        let ok = unsafe {
+            usb_watch_ffi::__system_property_wait(
+                std::ptr::null(),
+                area_serial,
+                &mut next_area,
+                std::ptr::null(),
+            )
+        };
+        if ok == 0 {
+            std::thread::sleep(std::time::Duration::from_secs(1));
+        } else {
+            area_serial = next_area;
+        }
+    }
+}
+
+#[cfg(target_os = "android")]
+fn wait_for_boot_completed(log: &RingLog) {
+    use std::ffi::CString;
+    use std::ptr;
+    use std::time::Duration;
+
+    let prop_name = CString::new("sys.boot_completed").unwrap();
+    let mut pi = unsafe { find_prop_blocking(&prop_name) };
+    let mut cur = unsafe { read_prop(pi) };
+
+    while !should_apply_boot_props_now(&cur.value) {
+        let mut next_serial: u32 = cur.serial;
+        let ok = unsafe {
+            usb_watch_ffi::__system_property_wait(pi, cur.serial, &mut next_serial, ptr::null())
+        };
+        if ok == 0 {
+            std::thread::sleep(Duration::from_secs(1));
+        }
+        let updated_pi = unsafe { usb_watch_ffi::__system_property_find(prop_name.as_ptr()) };
+        if !updated_pi.is_null() {
+            pi = updated_pi;
+        }
+        cur = unsafe { read_prop(pi) };
+    }
+    log.info("sys.boot_completed=1 observed; applying deferred boot properties");
+}
+
+#[cfg(target_os = "android")]
 pub fn start_usb_prop_watcher(
     log: std::sync::Arc<RingLog>,
     is_enabled: impl Fn() -> bool + Send + 'static,
 ) {
-    use std::ffi::{CStr, CString};
+    use std::ffi::CString;
     use std::ptr;
     use std::time::Duration;
-
-    struct PropSnapshot {
-        value: String,
-        serial: u32,
-    }
-
-    unsafe extern "C" fn on_prop_read(
-        cookie: *mut libc::c_void,
-        _name: *const libc::c_char,
-        value: *const libc::c_char,
-        serial: u32,
-    ) {
-        if cookie.is_null() {
-            return;
-        }
-        let out = unsafe { &mut *(cookie as *mut PropSnapshot) };
-        out.serial = serial;
-        out.value = if value.is_null() {
-            String::new()
-        } else {
-            unsafe { CStr::from_ptr(value) }
-                .to_string_lossy()
-                .into_owned()
-        };
-    }
-
-    unsafe fn read_prop(pi: *const usb_watch_ffi::PropInfo) -> PropSnapshot {
-        let mut snap = PropSnapshot {
-            value: String::new(),
-            serial: 0,
-        };
-        if !pi.is_null() {
-            unsafe {
-                usb_watch_ffi::__system_property_read_callback(
-                    pi,
-                    on_prop_read,
-                    &mut snap as *mut PropSnapshot as *mut libc::c_void,
-                );
-            }
-        }
-        snap
-    }
 
     let _ = std::thread::Builder::new()
         .name("usb-prop-watch".to_string())
         .spawn(move || {
-            let prop_name = CString::new("persist.sys.usb.config").unwrap();
-            let mut area_serial: u32 = 0;
-            let mut pi = loop {
-                let found = unsafe { usb_watch_ffi::__system_property_find(prop_name.as_ptr()) };
-                if !found.is_null() {
-                    break found;
-                }
-                let mut next_area: u32 = area_serial;
-                let ok = unsafe {
-                    usb_watch_ffi::__system_property_wait(
-                        ptr::null(),
-                        area_serial,
-                        &mut next_area,
-                        ptr::null(),
-                    )
-                };
-                if ok == 0 {
-                    std::thread::sleep(Duration::from_secs(1));
-                } else {
-                    area_serial = next_area;
-                }
-            };
+            if !is_boot_completed() {
+                wait_for_boot_completed(&log);
+                apply_boot_props(&log, is_enabled());
+            }
 
+            let prop_name = CString::new("persist.sys.usb.config").unwrap();
+            let mut pi = unsafe { find_prop_blocking(&prop_name) };
             let mut cur = unsafe { read_prop(pi) };
             log.info("usb prop watcher active (Bionic futex, 0% polling)");
 
@@ -533,6 +587,12 @@ pub fn start_usb_prop_watcher(
                             "usb prop watcher: sanitized persist.sys.usb.config ({} -> {clean_now})",
                             latest.value
                         ));
+                        sanitize_usb_prop_list(
+                            &rp,
+                            &["sys.usb.config", "sys.usb.state"],
+                            &log,
+                            "usb prop watcher",
+                        );
                     }
                     let refreshed =
                         unsafe { usb_watch_ffi::__system_property_find(prop_name.as_ptr()) };
@@ -571,9 +631,152 @@ pub fn start_usb_prop_watcher(
 ) {
 }
 
+pub fn parse_inotify_name(raw: &[u8]) -> Option<&str> {
+    let nul = raw.iter().position(|&b| b == 0).unwrap_or(raw.len());
+    std::str::from_utf8(&raw[..nul]).ok()
+}
+
+pub fn is_packages_list_event_name(name: &str) -> bool {
+    name == "packages.list"
+}
+
+#[cfg(any(target_os = "linux", target_os = "android"))]
+fn inotify_buf_mentions_packages_list(buf: &[u8]) -> bool {
+    let header_len = std::mem::size_of::<libc::inotify_event>();
+    let mut offset = 0usize;
+    while offset + header_len <= buf.len() {
+        let ev = unsafe {
+            std::ptr::read_unaligned(buf.as_ptr().add(offset) as *const libc::inotify_event)
+        };
+        if (ev.mask & libc::IN_Q_OVERFLOW) != 0 {
+            return true;
+        }
+        let name_start = offset + header_len;
+        let next_offset = match name_start.checked_add(ev.len as usize) {
+            Some(end) if end <= buf.len() => end,
+            _ => break,
+        };
+        if ev.len > 0
+            && parse_inotify_name(&buf[name_start..next_offset])
+                .is_some_and(is_packages_list_event_name)
+        {
+            return true;
+        }
+        offset = next_offset;
+    }
+    false
+}
+
+#[cfg(any(target_os = "linux", target_os = "android"))]
+pub fn start_packages_list_watcher(
+    log: std::sync::Arc<RingLog>,
+    on_change: impl Fn() + Send + 'static,
+) {
+    use std::ffi::CString;
+    use std::time::Duration;
+
+    let _ = std::thread::Builder::new()
+        .name("pkg-uid-watch".to_string())
+        .spawn(move || {
+            let watch_dir = Path::new(crate::packages::PACKAGES_LIST_PATH)
+                .parent()
+                .unwrap_or_else(|| Path::new("/data/system"));
+            let Ok(c_dir) = CString::new(watch_dir.to_string_lossy().as_ref()) else {
+                log.info("packages.list watcher failed: invalid watch directory");
+                return;
+            };
+
+            let fd = unsafe { libc::inotify_init1(libc::IN_CLOEXEC) };
+            if fd < 0 {
+                log.info(&format!(
+                    "packages.list watcher failed: inotify_init1 ({})",
+                    std::io::Error::last_os_error()
+                ));
+                return;
+            }
+
+            let mask = libc::IN_MOVED_TO | libc::IN_CLOSE_WRITE | libc::IN_CREATE;
+            let mut wd = -1;
+            for _ in 0..30 {
+                wd = unsafe { libc::inotify_add_watch(fd, c_dir.as_ptr(), mask) };
+                if wd >= 0 {
+                    break;
+                }
+                std::thread::sleep(Duration::from_secs(1));
+            }
+            if wd < 0 {
+                let err = std::io::Error::last_os_error();
+                unsafe {
+                    libc::close(fd);
+                }
+                log.info(&format!(
+                    "packages.list watcher unavailable on {}: {err}",
+                    watch_dir.display()
+                ));
+                return;
+            }
+
+            log.info("packages.list watcher active (inotify, 0% polling)");
+            let mut buf = [0u8; 4096];
+            loop {
+                let n = unsafe { libc::read(fd, buf.as_mut_ptr().cast(), buf.len()) };
+                if n < 0 {
+                    if std::io::Error::last_os_error().raw_os_error() == Some(libc::EINTR) {
+                        continue;
+                    }
+                    std::thread::sleep(Duration::from_secs(1));
+                    continue;
+                }
+                if n == 0 {
+                    std::thread::sleep(Duration::from_secs(1));
+                    continue;
+                }
+                if inotify_buf_mentions_packages_list(&buf[..n as usize]) {
+                    // Coalesce rapid PackageManager writes before refreshing UIDs.
+                    std::thread::sleep(Duration::from_millis(250));
+                    on_change();
+                }
+            }
+        });
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "android")))]
+pub fn start_packages_list_watcher(
+    _log: std::sync::Arc<RingLog>,
+    _on_change: impl Fn() + Send + 'static,
+) {
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{parse_selinux_enforce, sanitize_usb_config};
+    use super::{
+        is_packages_list_event_name, parse_inotify_name, parse_selinux_enforce,
+        sanitize_usb_config, should_apply_boot_props_now,
+    };
+
+    #[test]
+    fn parses_and_matches_packages_list_inotify_names() {
+        let exact = parse_inotify_name(b"packages.list\0\0\0").unwrap();
+        assert_eq!(exact, "packages.list");
+        assert!(is_packages_list_event_name(exact));
+
+        let no_nul = parse_inotify_name(b"packages.list").unwrap();
+        assert!(is_packages_list_event_name(no_nul));
+
+        let temp = parse_inotify_name(b"packages.list.tmp\0\0").unwrap();
+        assert_eq!(temp, "packages.list.tmp");
+        assert!(!is_packages_list_event_name(temp));
+
+        assert!(!is_packages_list_event_name("packages.xml"));
+    }
+
+    #[test]
+    fn checks_boot_completed_before_applying_boot_props() {
+        assert!(should_apply_boot_props_now("1"));
+        assert!(should_apply_boot_props_now("1\n"));
+        assert!(!should_apply_boot_props_now("0"));
+        assert!(!should_apply_boot_props_now(""));
+    }
 
     #[test]
     fn parses_selinux_enforce_values() {
