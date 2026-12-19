@@ -1,14 +1,26 @@
+# IDE, caches & OS files
 .gradle/
-.gradle-causentry/
-.gradle-native/
+.gradle-*/
 .idea/
 .kotlin/
 .vscode/
-.tmp/
+.github/modernize/
 *.iml
+.DS_Store
+Thumbs.db
+Desktop.ini
+*.swp
+*.swo
+*.bak
 
-# Android
+# Scratch / temporary files & directories
+.tmp/
+.tmp-*
+*.tmp
+
+# Android & CMake build outputs
 android/.gradle/
+local.properties
 android/local.properties
 android/app/build/
 android/build/
@@ -16,46 +28,61 @@ android/zygote/build/
 android/app/schemas/
 android/zygote/third_party/
 android/zygote/src/main/cpp/build-*/
+android/zygote/src/main/cpp/.cxx/
+.cxx/
 
-# Rust
+# Rust build artifacts
 /target/
 daemon/target/
 android/app/rust/*/target/
 android/app/src/main/jniLibs/
 Cargo.lock
+**/*.rs.bk
 
 # Release & staged module build outputs
 release/
-root-module/payload/Causentry.apk
+/build/
+root-module/payload/*.apk
 root-module/payload/*.idsig
-root-module/bin/arm64-v8a/
-root-module/bin/armeabi-v7a/
-root-module/lib/arm64-v8a/
-root-module/lib/armeabi-v7a/
+root-module/bin/*/
+root-module/lib/
 root-module/zygisk/*.so
 root-module/classes*.dex
 root-module/packages/
 
-# Local secrets & toolchains (NEVER commit keystores)
+# Packaged binaries & archives
+*.apk
+*.apks
+*.aab
+*.xapk
+*.idsig
+*.zip
+
+# Local secrets, keyboxes & toolchains (NEVER commit keystores/keyboxes)
 causentry.keystore
 *.jks
 *.keystore
+*.p12
+*.pk8
+*.pem
+/keybox/
+keybox*.xml
+.env
+.env.*
 /tools/
-/build/
 
 # Local helper scripts
 install-latest-module-and-reboot.bat
 install-control-apk-if-changed.bat
 
-# Logs, screenshots, and debug dumps
+# Logs, screenshots, databases & debug dumps
 *.log
 *.png
+*.db
+*.sqlite
+*.sqlite3
 ui*.xml
 test_*.xml
 causentry-*.xml
 config_*.json
 cloak_before.json
-Thumbs.db
-Desktop.ini
-*.swp
-*.tmp
